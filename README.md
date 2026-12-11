@@ -6,7 +6,9 @@ gateway. AGPL-3.0, alpha.
 
 ## What it does
 
-- **Talk** in a project's conversations (it is told to answer in the language you write in).
+- **Talk** in a project's conversations (it is told to answer in the language you write in). The answer starts at
+  once -- first words after about a second, measured with Gemma 4 12B on an RTX 3090 -- and only a message that
+  needs tools goes through the slower planning step. *Stop* ends an answer, and so does writing again.
 - **Jobs**: ask for something bigger ("compare the two reports and write a summary with a table of the differences")
   and it plans, runs one tool after another, checks results and corrects itself. A larger plan waits for your
   "go ahead"; it asks back when something is unclear; it notices when it repeats itself and stops to ask for a hint.

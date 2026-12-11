@@ -1,2 +1,6 @@
 <div class="role">{{ t("Assistant") }}</div>
 <div class="text">{{ text }}</div>
+{% if running %}
+<button type="button" class="reply-stop" hx-post="/threads/{{ thread_id }}/reply/{{ run_id }}/stop" hx-swap="none"
+        title="{{ t('Stop writing') }}">■ {{ t("Stop") }}</button>
+{% endif %}

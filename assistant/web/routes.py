@@ -12,7 +12,7 @@ from assistant import settings as settings_module
 from assistant import tasks as tasks_module
 from assistant import threads as threads_module
 from assistant import users as users_module
-from assistant.job_runner import _consecutive_refusals, _thread_context_text
+from assistant.job_runner import _consecutive_refusals, _thread_context_text, thread_file_lines
 from assistant.knowledge import index as index_module
 from assistant.storage import FileConflict
 from assistant.tools import registry
@@ -840,6 +840,26 @@ async def thread_view(request: Request, thread_id: str, user: User = Depends(cur
     return _thread_page(request, conn, storage, t, user)
 
 
+@router.post("/threads/{thread_id}/reply/{run_id}/stop")
+async def reply_stop(
+    request: Request, thread_id: str, run_id: str,
+    user: User = Depends(current_user),
+):
+    conn = request.app.state.conn
+    t = threads_module.get(conn, thread_id)
+    if t is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    require_membership(conn, user, t.project_id)
+    registry = request.app.state.run_registry
+    try:
+        if registry.get(run_id).thread_id != thread_id:
+            raise KeyError(run_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Reply not found")
+    await registry.stop(run_id)
+    return Response(status_code=204)
+
+
 @router.post("/threads/{thread_id}/rename")
 async def thread_rename(
     request: Request, thread_id: str, title: str = Form(...), user: User = Depends(current_user),
@@ -882,10 +902,28 @@ async def message_send(
         raise HTTPException(status_code=404, detail="Conversation not found")
     require_membership(conn, user, t.project_id)
 
+    # The person wrote again: a reply still being written stops where it is (kept, marked as cut off).
+    await request.app.state.run_registry.stop_thread(thread_id)
+
     # Read BEFORE inserting the new message -- otherwise it appears twice (once here in the context text, once as the
     # "goal" itself).
     thread_context = _thread_context_text(conn, thread_id)
+    files = thread_file_lines(conn, thread_id)
     user_message = threads_module.add_message(conn, thread_id, role="user", content=content)
+
+    # FAST PATH: the reply starts at once; the model begins it with JOB_MARKER when a tool is needed. Only then does
+    # the slow decision below run (measured 2026-12-11: first words after ~0.75 s instead of ~5 s).
+    run = request.app.state.run_registry.start(
+        thread_id, offer_job=True,
+        extra_note=("Files already present from earlier jobs in this chat:\n" + "\n".join(files)) if files else None,
+    )
+    await run.decided.wait()
+    if run.status != "job":
+        return templates.TemplateResponse(
+            request,
+            "fragments/reply_start.html",
+            {"thread_id": thread_id, "run_id": run.id, "user_message": user_message, "text": "", "running": True},
+        )
 
     # CLASSIFY: a single thinking step with an empty history (= the steps of THIS job, which doesn't exist yet)
     # decides whether this becomes a job or stays a normal conversation -- thread_context still provides earlier
@@ -926,12 +964,13 @@ async def message_send(
             {"user_message": user_message, "reply": reply_message},
         )
 
-    # kind == "conversation": a normal conversation, streamed word by word.
+    # kind == "conversation" although the reply asked for a job: the decision step knows the tools better -- a normal
+    # conversation, streamed word by word.
     run = request.app.state.run_registry.start(thread_id)
     return templates.TemplateResponse(
         request,
         "fragments/reply_start.html",
-        {"thread_id": thread_id, "run_id": run.id, "user_message": user_message, "text": ""},
+        {"thread_id": thread_id, "run_id": run.id, "user_message": user_message, "text": "", "running": True},
     )
 
 
@@ -953,7 +992,9 @@ async def reply_events(
         while True:
             await run.event.wait()
             run.event.clear()
-            fragment = templates.get_template("fragments/reply_content.html").render(text=run.text, lang=lang)
+            fragment = templates.get_template("fragments/reply_content.html").render(
+                text=run.text, lang=lang, running=run.status == "running", thread_id=thread_id, run_id=run.id,
+            )
             yield sse_event("update", fragment)
             if run.status != "running":
                 yield sse_event("done", "")

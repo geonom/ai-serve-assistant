@@ -1,3 +1,5 @@
+import json
+
 from assistant.llm import FakeLLM, Intent, _history_text, base_system_text
 from assistant.tools.registry import ToolDefinition
 
@@ -364,3 +366,32 @@ async def test_fakellm_reply_system_prompt_calls_default_none():
         pass
 
     assert llm.system_prompt_calls == [None]
+
+
+async def test_next_step_keeps_the_system_message_fixed_so_the_model_server_can_reuse_it(monkeypatch):
+    # Measured 2026-12-11 (Gemma 4 12B, llama.cpp): with the chat context and the steps inside the system message,
+    # every decision re-read ~9000 tokens (3.9 s); with them in the user message at the end, 0.6 s.
+    import httpx
+    from assistant import llm as llm_module
+
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content))
+        content = json.dumps({"kind": "conversation", "reason": "r"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(llm_module.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(answer)))
+    tools = [ToolDefinition(name="web.search", description="search", schema={"type": "object"}, function=lambda: None)]
+    g = llm_module.GatewayLLM(gateway_url="http://gw", model="m")
+    await g.next_step("Hallo", tools, history=[])
+    await g.next_step("Mach ein Bild", tools,
+                      history=[{"ordinal": 0, "tool": "web.search", "arguments": {}, "result": "x"}],
+                      plan_status="1 of 2", stagnation_hint="again", thread_context="earlier: a picture")
+    first, second = (p["messages"] for p in sent)
+    assert first[0] == second[0] and first[0]["role"] == "system"
+    assert second[-1]["role"] == "user"
+    for part in ("Mach ein Bild", "earlier: a picture", "1 of 2", "again", "web.search({}) -> x"):
+        assert part in second[-1]["content"]

@@ -7,6 +7,9 @@ read as before; `{placeholder}`s must stay the same as in the English key (tests
 DE = {
     # Names, navigation, frame
     "Assistant": "Assistent",
+    "Stop writing": "Nicht weiterschreiben",
+    "Stop": "Stopp",
+    "Reply not found": "Antwort nicht gefunden",
     "Overview": "Übersicht",
     "Settings": "Einstellungen",
     "Close": "Schließen",

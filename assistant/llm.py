@@ -114,6 +114,28 @@ def base_system_text(
     return text
 
 
+# A plain conversation answers at once; only when a tool is needed does the model start its answer with this marker,
+# and the much slower decision step (next_step, ~9000 tokens of tools and rules) runs. Measured 2026-12-11 with Gemma 4
+# 12B on 14 fixed cases x 3: the marker 38/42 right with the first words after ~0.75 s, the decision step alone 37/42
+# after ~2 s (before any answer was written).
+JOB_MARKER = "[[JOB]]"
+JOB_RULE = (
+    "\n\nDeciding: if the user's latest message needs one of these tools to be done properly -- a real action "
+    "(make, edit or describe a picture, read, search or write files, uploads and documents, compute with tables, "
+    "charts, read aloud, transcribe) or looking something up on the web or in the user's files -- answer with exactly "
+    f"{JOB_MARKER} and nothing else: a job with the real tools then starts. Questions of general knowledge, "
+    "explanations, opinions and small talk you answer yourself, from what you know, without the marker."
+)
+
+
+def marker_state(text: str) -> str:
+    """"job" when the answer begins with the marker, "open" while it still could, else "reply"."""
+    head = text.lstrip()
+    if head.startswith(JOB_MARKER):
+        return "job"
+    return "open" if JOB_MARKER.startswith(head) else "reply"
+
+
 def _history_text(history: list[dict]) -> str:
     # Found live: the display used to number by plain list position (1., 2.,
     # 3., ...) instead of the real, 0-based step ordinal from the database --
@@ -136,8 +158,11 @@ class LLM(Protocol):
         messages: list[dict],
         system_prompt_extra: str | None = None,
         tools: "list[ToolDefinition] | None" = None,
+        offer_job: bool = False,
+        note: str | None = None,
     ) -> AsyncIterator[str]:
-        """Returns the answer to a chat history as text deltas."""
+        """Returns the answer to a chat history as text deltas. offer_job: the model may answer JOB_MARKER instead.
+        note: for the model only, put in front of the latest message (e.g. the files of earlier jobs)."""
         ...
 
     async def next_step(
@@ -164,21 +189,36 @@ class FakeLLM:
     system_prompt_calls: list[str | None] = field(default_factory=list, init=False)
     tool_calls: "list[list[ToolDefinition]]" = field(default_factory=list, init=False)
     step_calls: list[dict] = field(default_factory=list, init=False)
+    notes: list[str | None] = field(default_factory=list, init=False)
 
     async def reply(
         self,
         messages: list[dict],
         system_prompt_extra: str | None = None,
         tools: "list[ToolDefinition] | None" = None,
+        offer_job: bool = False,
+        note: str | None = None,
     ) -> AsyncIterator[str]:
         self.calls.append(messages)
+        self.notes.append(note)
         self.system_prompt_calls.append(system_prompt_extra)
         self.tool_calls.append(tools or [])
         last_question = messages[-1]["content"] if messages else ""
+        if offer_job and self._first_intent(last_question).kind != "conversation":
+            yield JOB_MARKER   # a scripted goal is a job: the model would say so
+            return
         text = self.replies.get(last_question, self.default)
         words = text.split(" ")
         for i, word in enumerate(words):
             yield word + (" " if i < len(words) - 1 else "")
+
+    def _first_intent(self, goal: str) -> Intent:
+        script = self.intents.get(goal)
+        if script is None:
+            return self.default_intent
+        if callable(script):
+            return script([])
+        return script[0] if script else Intent(kind="done")
 
     async def next_step(
         self,
@@ -241,8 +281,12 @@ class GatewayLLM:
         messages: list[dict],
         system_prompt_extra: str | None = None,
         tools: "list[ToolDefinition] | None" = None,
+        offer_job: bool = False,
+        note: str | None = None,
     ) -> AsyncIterator[str]:
-        system_text = base_system_text(tools or [], system_prompt_extra)
+        system_text = base_system_text(tools or [], system_prompt_extra) + (JOB_RULE if offer_job else "")
+        if note and messages:
+            messages = [*messages[:-1], {**messages[-1], "content": f"({note})\n\n{messages[-1]['content']}"}]
         messages_with_system = [{"role": "system", "content": system_text}, *messages]
         payload = {
             "model": self.model,
@@ -310,10 +354,7 @@ class GatewayLLM:
             "You are the assistant of ai-serve. You work through a goal step by step and "
             "with every answer return EXACTLY ONE more step, never several at once.\n\n"
             f"Available tools:\n{catalogue}\n\n"
-            f"{thread_context_block}"
-            f"Steps so far and their results:\n{history_text}\n\n"
-            f"{plan_status_block}"
-            f"{stagnation_hint_block}"
+            "The user message holds the context of this chat, the steps so far and the goal.\n\n"
             "Answer with a JSON object matching the schema:\n"
             "- kind=\"conversation\": only allowed when there are no previous steps yet "
             "and the goal needs no tool call at all (normal conversation).\n"
@@ -412,11 +453,23 @@ class GatewayLLM:
                 "\n\nAdditional instructions from the user for this goal:\n"
                 + system_prompt_extra
             )
+        # Everything that changes from call to call goes into the user message, after the system message: llama.cpp
+        # then reuses the processed system message (tools and rules, ~9000 tokens). Measured 2026-12-11 with Gemma 4
+        # 12B (sliding-window attention, where llama.cpp can only reuse a prompt that differs at its end): with the
+        # chat context and steps inside the system message every step re-read all of it (3.9 s); with a fixed system
+        # message and a new user message 0.6 s.
+        user = (
+            f"{thread_context_block}"
+            f"Steps so far and their results:\n{history_text}\n\n"
+            f"{plan_status_block}"
+            f"{stagnation_hint_block}"
+            f"Goal:\n{goal}"
+        )
         payload = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": goal},
+                {"role": "user", "content": user},
             ],
             "stream": False,
             "thinking": False,

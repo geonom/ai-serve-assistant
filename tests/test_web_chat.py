@@ -35,7 +35,8 @@ async def test_send_message_stores_user_message_at_once(client, conn, project):
 
     assert r.status_code == 200
     stored = threads_module.list_messages(conn, t.id)
-    assert [(m.role, m.content) for m in stored] == [("user", "Hello Assistant")]
+    # The reply starts during the request (fast path); the person's message is stored first.
+    assert (stored[0].role, stored[0].content) == ("user", "Hello Assistant")
 
 
 async def test_send_message_returns_fragment_with_user_text_and_sse_connection(client, conn, project):

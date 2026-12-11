@@ -82,6 +82,17 @@ MAX_MESSAGES_IN_THREAD_CONTEXT = 10
 MAX_MESSAGE_LENGTH_IN_THREAD_CONTEXT = 300
 
 
+def thread_file_lines(
+    conn: sqlite3.Connection, thread_id: str, current_job_id: str | None = None
+) -> list[str]:
+    """The files earlier jobs of this chat made, as the model references them."""
+    return [
+        f"[file_id={a.file_id} name={a.title}]"
+        for j in jobs_module.jobs_for_thread(conn, thread_id) if j.id != current_job_id
+        for a in jobs_module.list_artifacts(conn, j.id)
+    ]
+
+
 def _thread_context_text(
     conn: sqlite3.Connection, thread_id: str, current_job_id: str | None = None
 ) -> str | None:
@@ -98,14 +109,7 @@ def _thread_context_text(
     # the same way). The job RUNNING RIGHT NOW is left out -- its own files
     # already come through _history_from_steps().
     messages = threads_module.list_messages(conn, thread_id)
-    earlier_jobs = [
-        j for j in jobs_module.jobs_for_thread(conn, thread_id) if j.id != current_job_id
-    ]
-    file_lines = [
-        f"[file_id={a.file_id} name={a.title}]"
-        for j in earlier_jobs
-        for a in jobs_module.list_artifacts(conn, j.id)
-    ]
+    file_lines = thread_file_lines(conn, thread_id, current_job_id)
     if not messages and not file_lines:
         return None
     message_lines = []

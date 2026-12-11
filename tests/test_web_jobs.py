@@ -154,8 +154,13 @@ async def test_classify_gets_thread_context_from_earlier_jobs(
         conn, earlier_job.id, file_id=file.id, kind="image.generate", title=file.name
     )
 
+    fake_llm.intents["Describe the image"] = [Intent(kind="tool", tool="image.analyze", arguments={})]
+
     await client.post(f"/threads/{t.id}/messages", data={"content": "Describe the image"})
 
+    # the fast reply already knows the files (so it can tell that a tool is needed) ...
+    assert f"file_id={file.id}" in fake_llm.notes[0]
+    # ... and the decision step that follows gets the whole context
     context = fake_llm.step_calls[0]["thread_context"]
     assert context is not None
     assert f"file_id={file.id}" in context
