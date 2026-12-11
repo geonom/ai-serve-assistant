@@ -570,7 +570,10 @@ class JobRunner:
                     # arguments instead of a still missing tool -- once up to
                     # the safety limit. Unlike "the same tool with different
                     # arguments" (e.g. several pictures), an exact duplicate is
-                    # always redundant.
+                    # always redundant -- except an action that adds something (a
+                    # slide, a row): found live 2026-12-11, "add a slide" twice with
+                    # {} was refused three times; the refusal now says to tell such
+                    # calls apart by an argument (the position).
                     #
                     # Found live: the refusal used to ALWAYS suggest "maybe
                     # something is still missing", even when according to
@@ -586,7 +589,8 @@ class JobRunner:
                             f"Tool call refused -- '{intent.tool}' was already run successfully "
                             "with identical arguments. Call a still missing tool instead, or "
                             "the same tool with different arguments if another call is "
-                            "really needed."
+                            "really needed -- e.g. one more slide or row: pass an argument "
+                            "that tells the calls apart, such as its position (index)."
                         )
                     else:
                         error_text = (

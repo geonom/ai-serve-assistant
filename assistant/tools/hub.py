@@ -28,7 +28,14 @@ MAX_SUMMARY_CHARS = 4000
 
 # what a file a tool fetched may be (as ai-serve's /v1/tools/files passes them on)
 FILE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp",
-                   "application/pdf": ".pdf"}
+                   "application/pdf": ".pdf",
+                   # office documents (ai-serve passes them on since 2026-12-11, first bytes checked there)
+                   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+                   "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+                   "application/vnd.oasis.opendocument.text": ".odt",
+                   "application/vnd.oasis.opendocument.spreadsheet": ".ods",
+                   "application/vnd.oasis.opendocument.presentation": ".odp"}
 
 
 class HubToolError(RuntimeError):
@@ -147,7 +154,7 @@ class HubClient:
 
     async def _keep_file(self, tool_id: str, data: dict[str, Any], ctx):
         """A file a tool fetched (e.g. fetch_file): ai-serve passes only text in results, so the bytes come from its
-        /v1/tools/files/... address; kept in the project when it is a picture or PDF."""
+        /v1/tools/files/... address; kept in the project when it is a picture, PDF or office document."""
         url = data["file"]["url"]
         if not url.startswith("/v1/tools/files/") or ".." in url:
             raise HubToolError(f"{tool_id}: an odd file address ({url!r})")

@@ -48,7 +48,8 @@ class FakeGateway:
                 return httpx.Response(202, json={"status": "needs_confirmation", "confirmation": {
                     "id": "c" * 24, "tool": "send_mail", "state": "pending", "arguments": body["arguments"]}})
             if body["name"] == "fetch_file":
-                fid = "F" * 32 if "photo" in body["arguments"]["url"] else "G" * 32
+                fid = "F" * 32 if "photo" in body["arguments"]["url"] else "D" * 32 if "slides" in body["arguments"]["url"] \
+                    else "G" * 32
                 return httpx.Response(200, json={"status": "done", "result": {
                     "content": [{"type": "text", "text": "downloaded"}],
                     "structuredContent": {"source": body["arguments"]["url"], "url": body["arguments"]["url"],
@@ -75,6 +76,9 @@ class FakeGateway:
         if path == "/v1/tools/files/web/" + "F" * 32:
             self.file_requests += 1
             return httpx.Response(200, content=JPEG, headers={"content-type": "image/jpeg"})
+        if path == "/v1/tools/files/web/" + "D" * 32:
+            return httpx.Response(200, content=b"PK\x03\x04slides", headers={
+                "content-type": "application/vnd.openxmlformats-officedocument.presentationml.presentation"})
         if path == "/v1/tools/files/web/" + "G" * 32:
             return httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"})
         return httpx.Response(404, json={"detail": path})
@@ -296,3 +300,14 @@ async def test_a_message_sees_the_hub_tools_before_the_first_decision(gateway, c
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         await c.post(f"/threads/{thread.id}/messages", data={"content": "Hallo"})
     assert "search.fetch_page" in [t.name for t in fake_llm.tool_calls[0]]
+
+
+async def test_an_office_document_lands_in_the_project_too(gateway, storage, project, conn, fake_media):
+    """Owner 2026-12-11: office documents too, also pptx (ai-serve checks their first bytes)."""
+    from assistant.tools.registry import Context
+    g, client = gateway
+    await client.refresh()
+    ctx = Context(storage=storage, project_id=project.id, media=fake_media, conn=conn, embed_model="e")
+    result = await registry.get("web.fetch_file").function(ctx, url="https://example.org/slides")
+    [stored] = result.artifacts
+    assert stored.name.endswith(".pptx") and storage.read_content(stored.id) == b"PK\x03\x04slides"
