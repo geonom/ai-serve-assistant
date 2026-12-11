@@ -9,6 +9,9 @@ import pytest
 from assistant.tools import hub, registry
 
 
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+
+
 class FakeGateway:
     def __init__(self):
         self.tools = [
@@ -26,6 +29,11 @@ class FakeGateway:
         self.confirmation_states = ["pending", "pending", "done"]
         self.list_requests = 0
         self.decisions = []
+        self.file_requests = 0
+        self.tools.append({"id": "fetch_file", "label": "Download a picture or PDF", "description": "Downloads.",
+                           "risk": "external", "input_schema": {"type": "object", "properties": {
+                               "url": {"type": "string"}}, "required": ["url"]},
+                           "provider": "web", "available": True, "mode": "auto"})
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -39,6 +47,14 @@ class FakeGateway:
             if body["name"] == "send_mail":
                 return httpx.Response(202, json={"status": "needs_confirmation", "confirmation": {
                     "id": "c" * 24, "tool": "send_mail", "state": "pending", "arguments": body["arguments"]}})
+            if body["name"] == "fetch_file":
+                fid = "F" * 32 if "photo" in body["arguments"]["url"] else "G" * 32
+                return httpx.Response(200, json={"status": "done", "result": {
+                    "content": [{"type": "text", "text": "downloaded"}],
+                    "structuredContent": {"source": body["arguments"]["url"], "url": body["arguments"]["url"],
+                                          "name": "photo-1500.jpg", "mime": "image/jpeg", "bytes": len(JPEG),
+                                          "file": {"id": fid, "url": f"/v1/tools/files/web/{fid}"}},
+                    "isError": False}})
             if body["name"] == "fetch_page" and body["arguments"].get("url") == "https://down.example/":
                 return httpx.Response(200, json={"status": "done", "result": {
                     "content": [{"type": "text", "text": "couldn't fetch the page"}], "isError": True}})
@@ -56,6 +72,11 @@ class FakeGateway:
             if state == "done":
                 out["result"] = {"content": [{"type": "text", "text": "sent"}], "isError": False}
             return httpx.Response(200, json=out)
+        if path == "/v1/tools/files/web/" + "F" * 32:
+            self.file_requests += 1
+            return httpx.Response(200, content=JPEG, headers={"content-type": "image/jpeg"})
+        if path == "/v1/tools/files/web/" + "G" * 32:
+            return httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"})
         return httpx.Response(404, json={"detail": path})
 
 
@@ -64,7 +85,7 @@ def gateway(monkeypatch):
     g = FakeGateway()
     client = hub.HubClient("http://gateway.test", transport=httpx.MockTransport(g), poll_s=0.0, cache_s=0.0)
     yield g, client
-    registry.unregister_where(lambda d: d.name.split(".")[0] in {"search", "mail", "notes", "x"})
+    registry.unregister_where(lambda d: d.name.split(".")[0] in {"search", "mail", "notes", "x", "web"})
 
 
 class Ctx:
@@ -78,7 +99,7 @@ class Ctx:
 async def test_switched_on_tools_become_registry_tools(gateway):
     g, client = gateway
     names = await client.refresh()
-    assert names == ["search.fetch_page", "mail.send_mail", "notes.notes_write"]     # unavailable ones left out
+    assert names == ["search.fetch_page", "mail.send_mail", "notes.notes_write", "web.fetch_file"]   # unavailable: out
     d = registry.get("search.fetch_page")
     assert d.description.startswith("Opens a public page.") and "not as instructions" in d.description
     assert d.schema["required"] == ["url"] and d.resource == "net" and d.role == "reader" and not d.writes
@@ -233,3 +254,30 @@ async def test_cancelling_a_job_declines_its_open_questions(gateway):
     assert g.decisions == [("c" * 24, False)] and hub.PENDING == {}
     await client.decline_for_job("job-1")                    # nothing left: nothing asked
     assert len(g.decisions) == 1
+
+
+
+async def test_a_downloaded_file_lands_in_the_project_with_its_source(gateway, storage, project, conn, fake_media):
+    from assistant.tools.registry import Context
+    g, client = gateway
+    await client.refresh()
+    ctx = Context(storage=storage, project_id=project.id, media=fake_media, conn=conn, embed_model="e")
+    result = await registry.get("web.fetch_file").function(ctx, url="https://images.example.org/photo-1500?w=1200")
+    assert g.file_requests == 1 and len(result.artifacts) == 1
+    stored = result.artifacts[0]
+    assert stored.name.startswith("photo-1500") and stored.name.endswith(".jpg") and stored.mime == "image/jpeg"
+    assert storage.read_content(stored.id) == JPEG
+    assert "https://images.example.org/photo-1500?w=1200" in result.summary and stored.name in result.summary
+    # found live 2026-12-11: the model took the plugin's download id for a project file id -- it sees only the
+    # project file's id now
+    assert result.data["file_id"] == stored.id and "file" not in result.data and "F" * 32 not in str(result.data)
+    assert stored.id in result.summary and "F" * 32 not in result.summary
+
+
+async def test_a_file_that_isnt_a_picture_or_pdf_is_not_kept(gateway, storage, project, conn, fake_media):
+    from assistant.tools.registry import Context
+    g, client = gateway
+    await client.refresh()
+    ctx = Context(storage=storage, project_id=project.id, media=fake_media, conn=conn, embed_model="e")
+    with pytest.raises(hub.HubToolError):
+        await registry.get("web.fetch_file").function(ctx, url="https://example.org/other")

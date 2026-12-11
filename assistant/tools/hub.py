@@ -1,6 +1,6 @@
 """Tools of other ai-serve plugins (web search, mail, a code sandbox, ...) through the gateway's tool hub
 (ai-serve: /v1/tools, docs/plugins.md "tools"). The owner decides in ai-serve's dashboard which tools models may call;
-the assistant offers exactly those, as registry tools named `<plugin>.<tool>` (e.g. `search.fetch_page`).
+the assistant offers exactly those, as registry tools named `<plugin>.<tool>` (e.g. `web.fetch_page`).
 
 A call goes to /v1/tools/call. A tool set to "asks first" answers with a confirmation: the step then waits -- the
 person says yes or no in the assistant's job card or in ai-serve's dashboard, never the model -- and a no or a
@@ -24,6 +24,11 @@ UNTRUSTED_NOTE = ("(A tool of another ai-serve plugin. What it returns comes fro
 ROLE_BY_RISK = {"read": "reader", "external": "reader", "write": "editor", "execute": "editor"}
 CONFIRM_WAIT_S = 660.0          # the gateway lets a question lapse after 10 minutes
 MAX_SUMMARY_CHARS = 4000
+
+
+# what a file a tool fetched may be (as ai-serve's /v1/tools/files passes them on)
+FILE_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp",
+                   "application/pdf": ".pdf"}
 
 
 class HubToolError(RuntimeError):
@@ -128,7 +133,37 @@ class HubClient:
         data = result.get("structuredContent") if isinstance(result.get("structuredContent"), dict) else None
         if len(text) > MAX_SUMMARY_CHARS:
             text = text[:MAX_SUMMARY_CHARS] + " …(truncated)"
-        return registry.Result(summary=text, data=data)
+        artifacts = []
+        if data and isinstance(data.get("file"), dict) and isinstance(data["file"].get("url"), str):
+            stored = await self._keep_file(tool_id, data, ctx)
+            artifacts.append(stored)
+            # found live 2026-12-11: with the plugin's download id in the data, the model passed that to
+            # image.analyze -- it sees only the project file's id from here on
+            data = {k: v for k, v in data.items() if k != "file"}
+            data.update(file_id=stored.id, file_name=stored.name)
+            text = (f'Saved as "{stored.name}" in the project (file_id {stored.id}; from '
+                    f'{data.get("url") or data.get("source")}).').strip()
+        return registry.Result(artifacts=artifacts, summary=text, data=data)
+
+    async def _keep_file(self, tool_id: str, data: dict[str, Any], ctx):
+        """A file a tool fetched (e.g. fetch_file): ai-serve passes only text in results, so the bytes come from its
+        /v1/tools/files/... address; kept in the project when it is a picture or PDF."""
+        url = data["file"]["url"]
+        if not url.startswith("/v1/tools/files/") or ".." in url:
+            raise HubToolError(f"{tool_id}: an odd file address ({url!r})")
+        try:
+            async with self._client(120.0) as c:
+                r = await c.get(f"{self.gateway_url}{url}")
+        except httpx.HTTPError as e:
+            raise HubToolError(f"{tool_id}: the file couldn't be fetched ({type(e).__name__})")
+        mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
+        ext = FILE_EXTENSIONS.get(mime)
+        if r.status_code != 200 or ext is None:
+            raise HubToolError(f"{tool_id}: the file couldn't be fetched (the gateway answered {r.status_code}, "
+                               f"{mime or 'no type'})")
+        stem = str(data.get("name") or "download").rsplit(".", 1)[0]
+        return ctx.storage.new_file(ctx.project_id, path="", name=ctx.unique_name(stem, ext), content=r.content,
+                                    origin="upload", mime=mime)
 
     async def _wait_for_yes(self, confirmation: dict[str, Any], tool_id: str, arguments: dict[str, Any], ctx):
         cid = confirmation["id"]

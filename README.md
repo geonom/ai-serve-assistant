@@ -15,7 +15,7 @@ gateway. AGPL-3.0, alpha.
 - **Tools** it uses: reading documents (OCR), writing documents (Markdown, PDF, HTML), tables (compute, compare,
   edit, export as Excel or CSV -- numbers always come from code, never retyped by the model), charts and diagrams,
   images (make, edit, describe), reading aloud, transcribing, slideshow videos.
-- **Tools of other plugins** through ai-serve's tool hub -- e.g. web search ([ai-serve-search](https://github.com/geonom/ai-serve-search))
+- **Tools of other plugins** through ai-serve's tool hub -- e.g. searching and reading the web or downloading a picture ([ai-serve-web](https://github.com/geonom/ai-serve-web))
   or running code ([ai-serve-code](https://github.com/geonom/ai-serve-code)): what you switch on in ai-serve's
   dashboard (*Access & API → Tools for agents*) it can use; a tool that asks first shows its question in the job card
   (*Allow once* / *Decline*).
