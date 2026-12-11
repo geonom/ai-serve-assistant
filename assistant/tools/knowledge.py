@@ -6,7 +6,8 @@ from assistant.tools.registry import Context, Result, tool
 
 @tool(
     name="knowledge.search",
-    description="Searches the documents indexed in the project for relevant passages.",
+    description=("Searches the documents uploaded to the current assistant project for relevant passages -- not the "
+                 "folders on the user's computer (those through a folders.* tool, when listed)."),
     schema={
         "type": "object",
         "properties": {

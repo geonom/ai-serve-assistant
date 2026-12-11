@@ -11,6 +11,8 @@ from assistant import projects as projects_module
 from assistant import settings as settings_module
 from assistant import tasks as tasks_module
 from assistant import threads as threads_module
+from assistant import voice_cases as voice_cases_module
+from assistant import voice_scripts as voice_scripts_module
 from assistant import users as users_module
 from assistant.job_runner import _consecutive_refusals, _thread_context_text, thread_file_lines
 from assistant.knowledge import index as index_module
@@ -364,6 +366,102 @@ async def dashboard_module_move(
             {"modules": modules, "base_template": _base_template(request)},
         )
     return RedirectResponse(url="/dashboard/settings", status_code=303)
+
+
+# --- Spoken test cases (assistant/voice_cases.py): recorded on this page, kept on this computer only ---------------
+
+VOICE_LANGUAGE_LABELS = {"de": "German", "en": "English", "mixed": "Mixed"}
+
+VOICE_KIND_LABELS = {
+    "chat": "Small talk or a question",
+    "job": "A job (needs a tool)",
+    "followup": "A follow-up",
+    "interrupt": "An interruption",
+    "other": "Something else",
+}
+
+
+def _owner_only(user: User) -> None:
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Only the owner records test cases")
+
+
+def _voice_list(request: Request):
+    return request.app.state.templates.TemplateResponse(
+        request, "fragments/voice_case_list.html",
+        {"cases": list(reversed(request.app.state.voice_cases.all())), "kind_labels": VOICE_KIND_LABELS,
+         "language_labels": VOICE_LANGUAGE_LABELS},
+    )
+
+
+@router.get("/voice-cases")
+async def voice_cases_page(request: Request, user: User = Depends(current_user), after: str = "", free: int = 0):
+    _owner_only(user)
+    store = request.app.state.voice_cases
+    script = None if free else store.next_script(after or None)
+    done = len({c.script_id for c in store.all() if c.script_id})
+    return request.app.state.templates.TemplateResponse(
+        request, "voice_cases.html",
+        {"cases": list(reversed(store.all())), "kind_labels": VOICE_KIND_LABELS,
+         "language_labels": VOICE_LANGUAGE_LABELS, "base_template": _base_template(request), "user": user,
+         "script": script, "free": bool(free), "scripts_done": done,
+         "scripts_total": len(voice_scripts_module.SCRIPTS)},
+    )
+
+
+@router.post("/voice-cases/transcribe")
+async def voice_cases_transcribe(
+    request: Request, audio: UploadFile = File(...), user: User = Depends(current_user),
+):
+    _owner_only(user)
+    data = await audio.read(voice_cases_module.MAX_AUDIO_BYTES + 1)
+    try:
+        voice_cases_module.audio_extension(audio.content_type)
+        if len(data) > voice_cases_module.MAX_AUDIO_BYTES:
+            raise voice_cases_module.Refused("the recording is larger than 20 MB")
+    except voice_cases_module.Refused as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        text = await request.app.state.media.transcribe(data)
+    except Exception as exc:  # noqa: BLE001 -- the page then lets the owner type it
+        raise HTTPException(status_code=502, detail=f"Transcribing failed: {exc}")
+    return {"text": text.strip()}
+
+
+@router.post("/voice-cases")
+async def voice_cases_add(
+    request: Request, audio: UploadFile = File(...), kind: str = Form(...), said: str = Form(""),
+    expected: str = Form(""), language: str = Form("de"), script_id: str = Form(""), heard: str = Form(""),
+    user: User = Depends(current_user),
+):
+    _owner_only(user)
+    data = await audio.read(voice_cases_module.MAX_AUDIO_BYTES + 1)
+    try:
+        request.app.state.voice_cases.add(data, audio.content_type, kind, said=said, expected=expected,
+                                          language=language, script_id=script_id, heard=heard)
+    except voice_cases_module.Refused as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return _voice_list(request)
+
+
+@router.get("/voice-cases/{case_id}/audio")
+async def voice_cases_audio(request: Request, case_id: str, user: User = Depends(current_user)):
+    _owner_only(user)
+    store = request.app.state.voice_cases
+    case = store.get(case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Recording not found")
+    ext = case.file.rsplit(".", 1)[-1]
+    mime = next(m for m, e in voice_cases_module.AUDIO_TYPES.items() if e == ext)
+    return Response(content=store.audio_path(case).read_bytes(), media_type=mime)
+
+
+@router.post("/voice-cases/{case_id}/delete")
+async def voice_cases_delete(request: Request, case_id: str, user: User = Depends(current_user)):
+    _owner_only(user)
+    if not request.app.state.voice_cases.delete(case_id):
+        raise HTTPException(status_code=404, detail="Recording not found")
+    return _voice_list(request)
 
 
 @router.get("/settings")
@@ -904,6 +1002,12 @@ async def message_send(
 
     # The person wrote again: a reply still being written stops where it is (kept, marked as cut off).
     await request.app.state.run_registry.stop_thread(thread_id)
+
+    # The tools of other plugins (the tool hub): before the reply and the decision, not only inside a job -- found
+    # live 2026-12-11: tools switched on a minute earlier were missing from the first decision, so the model never
+    # chose them.
+    if request.app.state.hub is not None:
+        await request.app.state.hub.refresh()
 
     # Read BEFORE inserting the new message -- otherwise it appears twice (once here in the context text, once as the
     # "goal" itself).

@@ -105,3 +105,15 @@ Not everything can be checked automatically -- summary quality, the "best fittin
 candidates, wording. The suite covers only what is deterministically checkable (numbers, counts, tool choice,
 finishing without intervention); everything else goes into the JSONL log (the full tool history per repetition) for
 a human sample, but is not scored pass/fail. No LLM-as-judge (its own complexity and sources of error).
+
+## Conversation or job (`evals/routing.py`)
+
+Fixed messages (German, English, mixed) for the fast path: a conversation answers at once, a message that needs a tool
+must begin the answer with the job marker. Takes about a minute:
+
+```bash
+python -m evals.routing            # 3 repetitions each
+python -m evals.routing 5 --classifier   # also the slower decision step, for comparison
+```
+
+Run it after changing the job rule or tool descriptions; add a case whenever a message lands on the wrong side live.

@@ -21,7 +21,7 @@ DEFAULT = "en"
 COOKIE = "lang"
 TABLES = {"de": DE}
 
-# The texts static/tabs.js and static/file_preview.js show -- base.html hands them over as window.I18N.
+# The texts static/tabs.js, static/file_preview.js and static/voice_cases.js show -- base.html hands them over as window.I18N.
 JS_STRINGS = (
     "Back to the workspace",
     "Overview",
@@ -33,6 +33,16 @@ JS_STRINGS = (
     "No transcript yet.",
     "Save transcript",
     "Loading …",
+    "Record",
+    "Stop",
+    "Recording ...",
+    "Transcribing ...",
+    "Saved.",
+    "Not saved:",
+    "No microphone access.",
+    "Speech recognition didn't answer -- type what you said.",
+    "This browser can't record here (it needs this computer's address, e.g. localhost).",
+    "Recognized:",
 )
 
 

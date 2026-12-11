@@ -1,0 +1,68 @@
+{% extends base_template %}
+{% block title %}{{ t("Assistant") }} – {{ t("Spoken test cases") }}{% endblock %}
+{% block content %}
+<div class="voice-cases">
+  <h1>{{ t("Spoken test cases") }}</h1>
+  <p class="muted">{{ t("Say something to the assistant as you would in a conversation. The recording stays on this computer; it becomes a test case for the voice mode and for telling conversation from jobs.") }}</p>
+
+  {% if script %}
+    <div class="voice-script">
+      <div class="muted">{{ t("Read aloud") }} ({{ scripts_done + 1 }} / {{ scripts_total }})
+        · {{ t(kind_labels[script.kind]) }} · {{ t(language_labels[script.language]) }}</div>
+      {% if script.before %}<div class="voice-script-before">{{ t("After:") }} {{ script.before }}</div>{% endif %}
+      <p class="voice-script-text">{{ script.text }}</p>
+      {% if script.how %}<div class="voice-script-how">{{ script.how }}</div>{% endif %}
+      <a href="/voice-cases?after={{ script.id }}">{{ t("Skip") }}</a> ·
+      <a href="/voice-cases?free=1">{{ t("Record a sentence of my own") }}</a>
+    </div>
+  {% elif not free %}
+    <p>{{ t("All sentences of the list are recorded. Thank you!") }}</p>
+  {% else %}
+    <p><a href="/voice-cases">{{ t("Back to the list of sentences") }}</a></p>
+  {% endif %}
+
+  <div class="voice-recorder">
+    <button type="button" id="voice-rec">● {{ t("Record") }}</button>
+    <span id="voice-status" class="muted"></span>
+    <audio id="voice-preview" controls hidden></audio>
+  </div>
+
+  <form id="voice-form" hidden data-script="{{ '1' if script else '' }}">
+    <input type="hidden" name="script_id" value="{{ script.id if script else '' }}">
+    <input type="hidden" name="heard" value="">
+    <fieldset class="voice-kinds">
+      <legend>{{ t("What kind of message is it?") }}</legend>
+      {% for key, label in kind_labels.items() %}
+        <label><input type="radio" name="kind" value="{{ key }}" {% if (script and script.kind == key) or (not script and loop.first) %}checked{% endif %}> {{ t(label) }}</label>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="voice-kinds">
+      <legend>{{ t("Language") }}</legend>
+      {% for key, label in language_labels.items() %}
+        <label><input type="radio" name="language" value="{{ key }}" {% if (script and script.language == key) or (not script and loop.first) %}checked{% endif %}> {{ t(label) }}</label>
+      {% endfor %}
+    </fieldset>
+    <label>{{ t("What you said (filled in by speech recognition -- correct it if needed)") }}
+      <textarea name="said" rows="2">{{ script.text if script else '' }}</textarea></label>
+    <label>{{ t("What should happen (optional, e.g. which tool, or just answer)") }}
+      <input type="text" name="expected" value="{{ script.expected if script else '' }}"></label>
+    <button type="submit">{{ t("Save") }}</button>
+    <button type="button" class="secondary" id="voice-discard">{{ t("Discard") }}</button>
+  </form>
+
+  <details class="voice-ideas">
+    <summary>{{ t("Ideas") }}</summary>
+    <ul>
+      <li>{{ t("Small talk and questions of knowledge: “How are you?”, “Why were lighthouses so important?”") }}</li>
+      <li>{{ t("Jobs: “Make me a picture of …”, “What is in my calendar tomorrow?”, “Summarise the PDF I uploaded”") }}</li>
+      <li>{{ t("Follow-ups: “And why?”, “Make it shorter”") }}</li>
+      <li>{{ t("Interruptions and pauses: “Stop, wait, rather …”, a pause in the middle of a sentence") }}</li>
+      <li>{{ t("In English: “Can you proofread this paragraph?”, “Translate the summary into English”") }}</li>
+      <li>{{ t("Mixed, as when coding: “Schreib eine Funktion, die das JSON parsed und die Exceptions handled”, “Mach die Commit-Message kürzer”") }}</li>
+    </ul>
+  </details>
+
+  {% include "fragments/voice_case_list.html" %}
+</div>
+<script src="/static/voice_cases.js"></script>
+{% endblock %}

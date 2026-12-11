@@ -281,3 +281,18 @@ async def test_a_file_that_isnt_a_picture_or_pdf_is_not_kept(gateway, storage, p
     ctx = Context(storage=storage, project_id=project.id, media=fake_media, conn=conn, embed_model="e")
     with pytest.raises(hub.HubToolError):
         await registry.get("web.fetch_file").function(ctx, url="https://example.org/other")
+
+
+async def test_a_message_sees_the_hub_tools_before_the_first_decision(gateway, conn, storage, project, fake_llm,
+                                                                      fake_media):
+    """Found live 2026-12-11: tools switched on a minute earlier were missing from the reply and the first decision
+    (only a running job refreshed the hub), so the model never chose them."""
+    from httpx import ASGITransport, AsyncClient
+    from assistant import threads
+    from assistant.web.app import create_app
+    g, client = gateway
+    app = create_app(conn, storage, fake_llm, fake_media, auth_mode="test_without_login", hub=client)
+    thread = threads.create(conn, project.id, "t")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        await c.post(f"/threads/{thread.id}/messages", data={"content": "Hallo"})
+    assert "search.fetch_page" in [t.name for t in fake_llm.tool_calls[0]]

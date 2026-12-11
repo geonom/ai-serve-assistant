@@ -1,0 +1,16 @@
+<div id="voice-case-list">
+  <h2>{{ t("Recorded") }} ({{ cases|length }})</h2>
+  {% if not cases %}<p class="muted">{{ t("Nothing recorded yet.") }}</p>{% endif %}
+  {% for c in cases %}
+    <div class="voice-case">
+      <audio controls preload="none" src="/voice-cases/{{ c.id }}/audio"></audio>
+      <div class="voice-case-text">
+        <span class="voice-case-kind">{{ t(kind_labels.get(c.kind, c.kind)) }} · {{ t(language_labels.get(c.language, c.language)) }}</span>
+        {{ c.said or t("(no text)") }}
+        {% if c.expected %}<div class="muted">→ {{ c.expected }}</div>{% endif %}
+      </div>
+      <button type="button" class="secondary" hx-post="/voice-cases/{{ c.id }}/delete"
+              hx-target="#voice-case-list" hx-swap="outerHTML">{{ t("Delete") }}</button>
+    </div>
+  {% endfor %}
+</div>

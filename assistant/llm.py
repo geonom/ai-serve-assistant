@@ -120,11 +120,15 @@ def base_system_text(
 # after ~2 s (before any answer was written).
 JOB_MARKER = "[[JOB]]"
 JOB_RULE = (
-    "\n\nDeciding: if the user's latest message needs one of these tools to be done properly -- a real action "
-    "(make, edit or describe a picture, read, search or write files, uploads and documents, compute with tables, "
-    "charts, read aloud, transcribe) or looking something up on the web or in the user's files -- answer with exactly "
-    f"{JOB_MARKER} and nothing else: a job with the real tools then starts. Questions of general knowledge, "
-    "explanations, opinions and small talk you answer yourself, from what you know, without the marker."
+    "\n\nDeciding: answer with exactly " + JOB_MARKER + " and nothing else when the user's latest message needs one "
+    "of these tools -- a job with the real tools then starts:\n"
+    "- anything about the user's own things: their files, notes, folders, uploads, documents, pictures, mail or "
+    "calendar (the job finds them itself -- never ask for a file name first);\n"
+    "- a real action: make, edit or describe a picture, write a document, compute with tables, charts, read aloud, "
+    "transcribe;\n"
+    "- looking something up on the web.\n"
+    "Questions of general knowledge, explanations, opinions and small talk you answer yourself, from what you know, "
+    "without the marker. Never say you searched, read or did something: in this answer you can't."
 )
 
 

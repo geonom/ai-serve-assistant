@@ -48,9 +48,10 @@ def move(ctx: Context, file_id: str, new_path: str) -> Result:
 @tool(
     name="files.list",
     description=(
-        "Lists the files in the current project (file_id, name, type). The user "
-        "names a file by its name, not by the internal file_id -- ALWAYS call this "
-        "first when a goal refers to a file by name/description and the "
+        "Lists the files of the current assistant project -- uploaded here or made by jobs (file_id, name, "
+        "type). Not the folders on the user's computer: when a folders.* tool is listed, files there are reached "
+        "through it. The user names a project file by its name, not by the internal file_id -- ALWAYS call this "
+        "first when a goal refers to a project file by name/description and the "
         "real file_id isn't known yet from any earlier step in the history, instead of "
         "guessing or inventing an ID."
     ),

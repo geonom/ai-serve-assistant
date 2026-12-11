@@ -193,7 +193,7 @@ async def test_js_gets_its_german_texts(client, project):
 
 
 def test_every_js_text_is_used_and_has_german():
-    scripts = (STATIC / "tabs.js").read_text() + (STATIC / "file_preview.js").read_text()
+    scripts = (STATIC / "tabs.js").read_text() + (STATIC / "file_preview.js").read_text() + (STATIC / "voice_cases.js").read_text()
     used = set(re.findall(r'tx\("((?:[^"\\]|\\.)*)"\)', scripts))
     assert used == set(i18n.JS_STRINGS)
     assert [s for s in i18n.JS_STRINGS if s not in DE] == []

@@ -11,6 +11,7 @@ from assistant.job_runner import JobRunner
 from assistant.llm import LLM
 from assistant.media_client import MediaClient
 from assistant.storage import Storage
+from assistant.voice_cases import VoiceCaseStore
 from assistant.web import errors as errors_module
 from assistant.web import i18n as i18n_module
 from assistant.web import api, routes
@@ -37,6 +38,8 @@ def create_app(
     app.state.run_registry = RunRegistry(conn, llm)
     app.state.hub = hub
     app.state.job_runner = JobRunner(conn, storage, llm, media, hub=hub)
+    # spoken test cases recorded on /voice-cases, next to the projects in ASSISTANT_DATA
+    app.state.voice_cases = VoiceCaseStore(storage.base_path.parent / "voice_cases")
     app.state.templates = Jinja2Templates(directory=BASE / "templates")
     app.state.templates.env.filters["time"] = timefmt_module.time_filter
     app.state.templates.env.filters["datetime"] = timefmt_module.datetime_filter
