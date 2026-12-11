@@ -1,0 +1,7 @@
+<div class="job"
+     {% if context.job.status == "running" %}
+     hx-ext="sse" sse-connect="/jobs/{{ context.job.id }}/events"
+     sse-swap="update" sse-close="done"
+     {% endif %}>
+  {% include "fragments/job_card_content.html" %}
+</div>

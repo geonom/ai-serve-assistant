@@ -1,0 +1,33 @@
+{% extends base_template %}
+{# The dashboard runs as a full-screen overlay, not as a tab of its own (see base.html/tabs.js) -- do NOT set an
+   initial_tab here, otherwise a direct request of "/" (full page load, not the HX overlay variant) creates a
+   permanent, unclosable "Overview" dummy tab in the tab bar that belongs to no real project and can't be reloaded
+   through a regular route -- found live. #}
+{% block title %}{{ t("Assistant") }} – {{ t("Overview") }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+  <div class="dashboard-header">
+    <h1>{{ t("Overview") }}</h1>
+    <a href="/dashboard/settings" class="dashboard-customize-button">⚙ {{ t("Customize dashboard") }}</a>
+  </div>
+
+  {% set visible_modules = modules | selectattr("visible") | list %}
+  {% if visible_modules %}
+    <div class="dashboard-grid">
+      {% for m in visible_modules %}
+        {% if m.module == "activity" %}
+          {% include "fragments/dashboard_activity.html" %}
+        {% elif m.module == "projects" %}
+          {% include "fragments/dashboard_projects.html" %}
+        {% elif m.module == "tasks" %}
+          {% include "fragments/dashboard_tasks.html" %}
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="placeholder">
+      {{ t("All dashboard modules are hidden.") }}
+      <a href="/dashboard/settings">{{ t("Show at least one again") }}</a>.
+    </p>
+  {% endif %}
+{% endblock %}

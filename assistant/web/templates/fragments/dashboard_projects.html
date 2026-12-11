@@ -1,0 +1,23 @@
+<section class="dashboard-module dashboard-projects">
+  <h2>{{ t("Your projects") }} <span class="badge-count">{{ projects|length }}</span></h2>
+  <ul class="list">
+    {% for p in projects %}
+      <li>
+        <span class="dashboard-project-dot" style="--icon-color: {{ p | effective_color }}"></span>
+        <a href="/projects/{{ p.id }}" hx-get="/projects/{{ p.id }}" hx-target="#project-sidebar-area"
+           hx-swap="innerHTML" hx-push-url="true">{{ p.name }}</a>
+      </li>
+    {% else %}
+      <li>{{ t("No projects yet.") }}</li>
+    {% endfor %}
+  </ul>
+
+  <form class="new" method="post" action="/projects">
+    <input type="text" name="name" placeholder="{{ t("Project name") }}" required>
+    <select name="kind">
+      <option value="personal">{{ t("Personal") }}</option>
+      <option value="shared">{{ t("Shared") }}</option>
+    </select>
+    <button type="submit">{{ t("New project") }}</button>
+  </form>
+</section>

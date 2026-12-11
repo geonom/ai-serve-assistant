@@ -1,0 +1,39 @@
+{% extends base_template %}
+{% block title %}{{ t("Customize dashboard") }} – {{ t("Assistant") }}{% endblock %}
+{% block content %}
+  {# Same wrapper reason as in settings.html -- this template sometimes lands in .main-block (full page), sometimes
+     directly as a child of #overlay-content (overlay fragment, no wrapper of its own there). #}
+  <div class="dashboard-settings-content">
+    {% set module_names = {"activity": t("Activity"), "projects": t("Your projects"), "tasks": t("Tasks")} %}
+    <h1>{{ t("Customize dashboard") }}</h1>
+    <p><a href="/" hx-get="/" hx-target="#overlay-content" hx-swap="innerHTML">&larr; {{ t("Back to the overview") }}</a></p>
+
+    <ul class="list">
+      {% for m in modules %}
+        <li>
+          <form class="inline" method="post" action="/dashboard/settings/{{ m.module }}/move"
+                hx-post="/dashboard/settings/{{ m.module }}/move"
+                hx-target="closest .dashboard-settings-content" hx-swap="outerHTML">
+            <input type="hidden" name="direction" value="up">
+            <button type="submit" class="secondary" {% if loop.first %}disabled{% endif %}>▲</button>
+          </form>
+          <form class="inline" method="post" action="/dashboard/settings/{{ m.module }}/move"
+                hx-post="/dashboard/settings/{{ m.module }}/move"
+                hx-target="closest .dashboard-settings-content" hx-swap="outerHTML">
+            <input type="hidden" name="direction" value="down">
+            <button type="submit" class="secondary" {% if loop.last %}disabled{% endif %}>▼</button>
+          </form>
+          <label class="inline">
+            <input type="checkbox" name="visible_{{ m.module }}" form="visibility-form" {% if m.visible %}checked{% endif %}>
+            {{ module_names.get(m.module, m.module) }}
+          </label>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <form id="visibility-form" method="post" action="/dashboard/settings"
+          hx-post="/dashboard/settings" hx-target="closest .dashboard-settings-content" hx-swap="outerHTML">
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+  </div>
+{% endblock %}

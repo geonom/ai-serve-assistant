@@ -1,0 +1,584 @@
+:root {
+  --bg: #fafaf9;
+  --card: #ffffff;
+  --border: #e2e2e0;
+  --text: #1c1c1e;
+  --muted: #6b6b6b;
+  --accent: #4f46e5;
+  --accent-weak: #eef2ff;
+  --ok: #22863a;
+  --ok-bg: #e6ffed;
+  --problem: #b31d28;
+  --problem-bg: #ffeef0;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* App shell: a narrow icon rail (quick project switch, always visible) + an optional project sidebar
+   (conversations/files/tasks as segment tabs, only inside a project) + the tab workspace.
+   Desktop only, no mobile target. */
+.app-body {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+}
+.app-body.has-project-sidebar { grid-template-columns: 64px 300px minmax(0, 1fr); }
+
+/* #project-sidebar-area is always in the DOM as an htmx target (even before any project was visited), but must not
+   take a grid track then -- otherwise the tab area slips into an invisible third column while .has-project-sidebar
+   is (still) missing. */
+#project-sidebar-area { display: none; }
+.app-body.has-project-sidebar #project-sidebar-area { display: block; }
+
+/* Dashboard/settings as a full-screen overlay instead of a tab -- covers sidebar + tab area (columns 2+3 of the
+   grid above), deliberately leaves the icon rail (column 1) visible/clickable (a click on a project icon closes the
+   overlay AND switches the project in one step, see tabs.js).
+   grid-column: 2/-1 works unchanged in both .app-body states (with/without .has-project-sidebar), no hard-coded
+   pixel offset needed. */
+.overlay-area {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  z-index: 20;
+  background: var(--bg);
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+/* [hidden] has only the specificity of a class in the UA stylesheet -- without this rule the .overlay-area rule above
+   wins (author stylesheet beats UA stylesheet on a tie) and the overlay would ALWAYS stay visible, even right after
+   loading, before anything was ever loaded into #overlay-content. Found live: an empty white area + "× Back" on a
+   fresh request of "/". */
+.overlay-area[hidden] { display: none; }
+#overlay-content { flex: 1; overflow-y: auto; }
+
+/* Icon rail */
+.icon-rail {
+  background: #16161a;
+  padding: 0.75rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.icon-divider { width: 28px; height: 1px; background: #333; margin: 0.3rem 0; }
+.icon-rail-bottom { margin-top: auto; padding-top: 0.4rem; }
+.icon-project.icon-settings { background: transparent; font-size: 1.2rem; color: #9a9aa2; }
+.icon-project.icon-settings:hover { background: #26262c; color: #fff; }
+.icon-project {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: #cfcfd6;
+  background: #26262c;
+  font-weight: 700;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+.icon-project:not(.icon-home):not(.icon-new) {
+  background: var(--icon-color, #26262c);
+  /* --icon-text-color is computed per project from a YIQ brightness heuristic
+     (assistant/projects.py::contrast_color) -- a very light (also person-chosen) project colour would otherwise
+     make the letter unreadable if the text were fixed to white. */
+  color: var(--icon-text-color, #fff);
+}
+.icon-project:hover { filter: brightness(1.15); }
+.icon-project.active { outline: 2px solid #fff; outline-offset: 2px; }
+.icon-project.icon-new { background: transparent; border: 1.5px dashed #444; font-size: 1.2rem; color: #777; }
+.icon-project .badge-dot {
+  position: absolute; top: -2px; right: -2px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--problem); border: 2px solid #16161a;
+}
+
+/* Project sidebar */
+.project-sidebar {
+  border-right: 1px solid var(--border);
+  background: var(--card);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.project-sidebar-header { padding: 1rem 1.1rem 0.85rem; border-bottom: 1px solid var(--border); }
+.project-sidebar-title-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.project-sidebar-title-row strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.project-sidebar-gear {
+  flex-shrink: 0; text-decoration: none; color: var(--muted); width: 26px; height: 26px;
+  border-radius: 6px; display: flex; align-items: center; justify-content: center;
+}
+.project-sidebar-gear:hover { background: var(--bg); }
+.project-sidebar-description {
+  margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.project-sidebar-actions { margin: 0.6rem 0 0; font-size: 0.82rem; }
+.project-sidebar-actions a { text-decoration: none; }
+
+.context-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.context-tab-button {
+  flex: 1; background: none; border: none; border-bottom: 2px solid transparent;
+  padding: 0.6rem 0.3rem; font: inherit; font-size: 0.82rem; font-weight: 600;
+  color: var(--muted); cursor: pointer; margin-top: 0;
+}
+.context-tab-button:hover { color: var(--text); }
+.context-tab-button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.context-tab-button .badge-count {
+  display: inline-block; font-size: 0.72rem; font-weight: 600; color: var(--muted);
+  background: var(--bg); border-radius: 999px; padding: 0.05rem 0.4rem; margin-left: 0.2rem;
+}
+.context-tab-button.active .badge-count { background: var(--accent-weak); color: var(--accent); }
+
+.context-list { flex: 1; overflow-y: auto; padding: 0.6rem; display: flex; flex-direction: column; }
+.context-list[hidden] { display: none; }
+.context-entries { list-style: none; margin: 0 0 0.6rem; padding: 0; }
+.context-entries li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+.context-entries li.empty { color: var(--muted); font-size: 0.85rem; padding: 0.4rem 0.2rem; }
+.context-entry {
+  display: block; flex: 1 1 auto; min-width: 0; text-decoration: none; color: var(--text);
+  font-size: 0.88rem; padding: 0.3rem 0.4rem; border-radius: var(--radius);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.context-entry:hover { background: var(--bg); }
+.context-list form.new { margin-top: auto; padding-top: 0.5rem; }
+.context-list form.new input, .context-list form.new button { font-size: 0.85rem; }
+
+.app-main { display: flex; flex-direction: column; min-width: 0; overflow-x: auto; height: 100vh; }
+.main-block { padding: 2rem 1.5rem; max-width: 900px; margin: 0 auto; width: 100%; }
+/* UX review: desktop only, no mobile target -- the old 760px column left >40% of the screen empty on normal
+   monitors. Pages with several independent blocks (overview, project) get a real grid instead of endless vertical
+   scrolling, see .dashboard-grid/.project-grid. */
+.main-block.wide { max-width: 1240px; }
+
+/* Tab bar + tab content */
+.tab-bar {
+  display: flex; align-items: stretch; gap: 0.15rem; padding: 0.4rem 0.5rem 0;
+  border-bottom: 1px solid var(--border); background: var(--card); overflow-x: auto; flex-shrink: 0;
+}
+.tab {
+  display: flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.6rem 0.5rem 0.85rem;
+  border: 1px solid var(--border); border-bottom: none; border-radius: 8px 8px 0 0;
+  /* A thin colour stripe instead of a filled area -- shows which project a tab belongs to (tabs.js does the
+     grouping), without the tab text sitting on the project colour itself and turning the bar into a "colour
+     festival". */
+  border-top: 3px solid var(--icon-color, transparent);
+  background: var(--bg); color: var(--muted); font-size: 0.85rem; cursor: pointer;
+  max-width: 220px; flex-shrink: 0;
+}
+.tab.active { background: var(--card); color: var(--text); font-weight: 600; }
+/* Visibly separates tab groups of different projects (see tabs.js::_groupAndSortTabBar) -- an element of its own
+   without a label, not a tab. */
+.tab-group-divider {
+  width: 1px; align-self: stretch; margin: 0.4rem 0.3rem 0; background: var(--border); flex-shrink: 0;
+}
+.tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-close {
+  margin-top: 0; padding: 0; width: 18px; height: 18px; line-height: 1; border-radius: 4px;
+  background: transparent; border: none; color: inherit; font-size: 1rem; flex-shrink: 0;
+}
+.tab-close:hover { background: var(--problem-bg); color: var(--problem); }
+
+.tab-content-area { flex: 1; overflow-y: auto; }
+.tab-pane { display: none; max-width: 900px; margin: 0 auto; padding: 1.75rem 1.5rem; }
+.tab-pane.active { display: block; }
+.tab-pane.wide { max-width: 1240px; }
+.tab-empty-state { padding: 3rem 1.5rem; text-align: center; color: var(--muted); }
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 2.5rem;
+  align-items: start;
+}
+.project-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2.5rem;
+  align-items: start;
+  margin-top: 0.5rem;
+}
+.dashboard-grid .dashboard-module { margin-bottom: 0; }
+
+h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; color: var(--text); }
+
+a { color: var(--accent); }
+a:hover { text-decoration: none; }
+
+textarea, input[type=text], input[type=file] {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+}
+input[type=color] {
+  width: 44px; height: 32px; padding: 2px;
+  border: 1px solid var(--border); border-radius: 4px; background: var(--card);
+}
+textarea:focus, input[type=text]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+button {
+  margin-top: 0.5rem;
+  padding: 0.5rem 1.1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+button:hover { background: #4338ca; border-color: #4338ca; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+
+/* Button hierarchy (UX review): "primary" (default, above) creates/sends something new -- "secondary" is a
+   reversible action (move to the trash, restore), "danger" is final/consequential and has no way back (delete
+   permanently, remove a member). Before, all three looked identical -- on the trash page "Restore" and "Delete
+   permanently" stood side by side as two identical-looking buttons. */
+button.secondary {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--border);
+}
+button.secondary:hover { background: var(--bg); }
+
+button.danger {
+  background: var(--card);
+  color: var(--problem);
+  border-color: var(--problem);
+}
+button.danger:hover { background: var(--problem-bg); }
+
+button.icon-button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+label { display: block; margin-bottom: 0.75rem; font-size: 0.9rem; color: var(--muted); }
+label input, label textarea { margin-top: 0.3rem; color: var(--text); }
+label.inline { display: inline; margin-bottom: 0; margin-left: 0.5rem; }
+label.inline input { margin-top: 0; }
+
+ul.list { list-style: none; padding: 0; margin: 0; }
+ul.list li { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+ul.list li:last-child { border-bottom: none; }
+form.inline { display: inline; margin-left: 0.5rem; }
+form.inline button { margin-top: 0; }
+form.inline .title-input { width: 16rem; display: inline-block; vertical-align: middle; }
+
+.dashboard-module {
+  margin-bottom: 2rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.4rem;
+}
+.dashboard-module .timestamp { font-size: 0.8rem; color: var(--muted); }
+.dashboard-module h2 { margin-top: 0; display: flex; align-items: center; gap: 0.4rem; }
+.dashboard-module h2 .badge-count {
+  display: inline-block; font-size: 0.72rem; font-weight: 600; color: var(--muted);
+  background: var(--bg); border-radius: 999px; padding: 0.05rem 0.45rem;
+}
+.dashboard-project-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--icon-color, var(--muted)); margin-right: 0.4rem; flex-shrink: 0;
+}
+.placeholder { color: var(--muted); font-size: 0.9rem; }
+
+.dashboard-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.dashboard-header h1 { margin: 0; }
+.dashboard-customize-button {
+  text-decoration: none; color: var(--muted); font-size: 0.85rem;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.3rem 0.65rem; background: var(--card);
+}
+.dashboard-customize-button:hover { background: var(--bg); color: var(--text); }
+
+.task-list .task-done { color: var(--muted); text-decoration: line-through; }
+.task-list form.inline button { padding: 0.15rem 0.5rem; margin-top: 0; }
+
+.message { border-radius: var(--radius); padding: 0.75rem 0.9rem; margin: 0.6rem 0; }
+.message-user { background: var(--accent-weak); }
+.message-assistant { background: #f4f4f3; }
+.message .role { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.25rem; font-weight: 600; }
+.message .text { white-space: pre-wrap; }
+
+form.new { margin-top: 1.5rem; }
+
+.job {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 0.9rem 1rem;
+  margin: 0.75rem 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+.job-title { font-weight: 600; margin-bottom: 0.6rem; }
+.job .steps { list-style: none; padding: 0; margin: 0.5rem 0; }
+.job .steps li { padding: 0.15rem 0; font-size: 0.95rem; }
+.job .error { color: var(--problem); }
+.job .result { color: var(--ok); font-weight: 600; }
+.job .artifact img { max-width: 100%; border-radius: 4px; }
+.job .artifact { margin: 0.6rem 0; }
+.artifact-image-link {
+  display: inline-block;
+  cursor: zoom-in;
+  line-height: 0;
+}
+.artifact-thumb {
+  max-width: 200px;
+  max-height: 200px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border: 1px solid var(--border);
+}
+
+.steps-compact { margin-bottom: 0.2rem; }
+.job .steps-pending { font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0 0.5rem; }
+.job .steps-details { margin: 0.3rem 0 0.5rem; font-size: 0.9rem; }
+.job .steps-details summary { cursor: pointer; color: var(--muted); }
+.job .steps-details .steps { margin-top: 0.4rem; }
+.job .step-system { color: var(--muted); font-style: italic; }
+.job .step-replan { font-weight: 600; }
+.job .replan-mark { margin-right: 0.15rem; }
+.job .step-error-text { font-size: 0.85rem; color: var(--problem); margin: 0.1rem 0 0.2rem 1.1rem; }
+.job pre.mermaid { background: #fff; }
+.job blockquote.search-hit {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--accent);
+  background: #fbfbfa;
+}
+.job blockquote.search-hit .text { white-space: pre-wrap; }
+.job blockquote.search-hit .source { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+.indexed { font-size: 0.8rem; color: var(--muted); }
+.job .tool-answer { white-space: pre-wrap; margin: 0.5rem 0; }
+.job pre.tool-data {
+  background: #f4f4f3;
+  padding: 0.6rem 0.7rem;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+.job .plan-note { margin-bottom: 0.5rem; color: var(--muted); }
+
+.job .diff { margin: 0.6rem 0; }
+.job .diff-file { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
+.job pre.diff-content {
+  background: #f4f4f3;
+  padding: 0.6rem 0.7rem;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+.job .diff-add { display: block; background: var(--ok-bg); color: var(--ok); }
+.job .diff-del { display: block; background: var(--problem-bg); color: var(--problem); }
+.job .diff-images { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 0.5rem 0; }
+.job .diff-image { flex: 1 1 200px; }
+.job .diff-image img { max-width: 100%; border-radius: 4px; border: 1px solid var(--border); }
+.job .diff-image-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.25rem; }
+.job .diff-binary { font-size: 0.9rem; color: var(--muted); margin: 0.5rem 0; }
+
+.job .stagnation-note {
+  background: var(--problem-bg);
+  border: 1px solid #f3c6cb;
+  border-radius: var(--radius);
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.95rem;
+}
+.job .stagnation-note .error { margin-top: 0.35rem; font-size: 0.85rem; }
+
+.job .check {
+  border-radius: var(--radius);
+  padding: 0.45rem 0.7rem;
+  margin: 0.4rem 0;
+  font-size: 0.9rem;
+}
+.job .check-ok { background: var(--ok-bg); color: var(--ok); }
+.job .check-problem { background: var(--problem-bg); color: var(--problem); }
+
+.version-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-weak);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  margin-left: 0.4rem;
+  text-decoration: none;
+}
+.version-badge:hover { background: #e0e4ff; }
+
+table.versions {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.95rem;
+}
+table.versions th, table.versions td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+table.versions th { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+table.versions .current { color: var(--ok); font-weight: 600; font-size: 0.8rem; }
+table.versions form { display: inline; margin: 0; }
+table.versions button { margin-top: 0; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+
+details.system-prompt-details {
+  margin-top: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.9rem;
+  background: var(--card);
+}
+details.system-prompt-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+a.file-name { font-weight: 500; }
+
+ul.file-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.file-row-middle { flex: 1 1 auto; min-width: 0; }
+.file-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+img.file-icon { object-fit: cover; }
+span.file-icon.file-icon-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  background: var(--accent-weak);
+  border-color: transparent;
+}
+.file-icon-glyph svg { width: 20px; height: 20px; }
+
+.file-preview-dialog {
+  width: min(1000px, 92vw);
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+.file-preview-dialog::backdrop { background: rgba(20, 20, 20, 0.45); }
+.file-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--border);
+}
+.file-preview-header strong { font-size: 1rem; overflow-wrap: anywhere; }
+.file-preview-header button { margin-top: 0; }
+.file-preview-content {
+  padding: 1.1rem;
+  max-height: calc(88vh - 3.6rem);
+  overflow: auto;
+}
+.file-preview-content .preview-loading { color: var(--muted); }
+.preview-pdf { width: 100%; height: 75vh; border: 0; }
+.preview-image { max-width: 100%; max-height: 75vh; display: block; margin: 0 auto; border-radius: 4px; }
+.preview-audio { width: 100%; }
+.preview-iframe { width: 100%; height: 65vh; border: 1px solid var(--border); border-radius: 4px; background: #fff; }
+.preview-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.88rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem;
+}
+table.preview-csv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+table.preview-csv th, table.preview-csv td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+table.preview-csv th { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+
+.preview-transcript {
+  margin-top: 1.1rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--border);
+}
+.preview-transcript h3 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+.preview-transcript textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.92rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+}
+.preview-transcript button { margin-top: 0.5rem; }
+details.system-prompt-details form { margin-top: 0.75rem; }
+
+/* a tool of another plugin waiting for the person's yes (assistant/tools/hub.py) */
+.tool-question { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--accent, #888); }
+.tool-question-arguments { max-height: 10rem; overflow: auto; font-size: 0.85em; margin: 0.25rem 0; }
+.tool-question form { display: flex; gap: 0.5rem; }

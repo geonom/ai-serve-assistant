@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Members") }} – {{ project.name }} – {{ t("Assistant") }}{% endblock %}
+{% block content %}
+  <h1>{{ t("Members") }} – {{ project.name }}</h1>
+  <p><a href="/projects/{{ project.id }}">&larr; {{ t("Back to the project") }}</a></p>
+
+  <ul class="list">
+    {% for m in members %}
+      <li>
+        {{ m.display_name }} – {{ t("Owner") if m.role == "owner" else t("Editor") }}
+        <form class="inline" method="post" action="/projects/{{ project.id }}/members/{{ m.id }}/remove">
+          <button type="submit" class="danger">{{ t("Remove") }}</button>
+        </form>
+      </li>
+    {% else %}
+      <li>{{ t("No members yet.") }}</li>
+    {% endfor %}
+  </ul>
+
+  <form class="new" method="post" action="/projects/{{ project.id }}/members">
+    {% if people %}
+    <select name="user_id" required aria-label="{{ t("Person") }}">
+      {% for u in people %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}
+    </select>
+    {% else %}
+    <span class="note">{{ t("Whoever should become a member opens the assistant once themselves – after that the person can be picked here.") }}</span>
+    {% endif %}
+    <select name="role">
+      <option value="editor">{{ t("Editor") }}</option>
+      <option value="owner">{{ t("Owner") }}</option>
+    </select>
+    <button type="submit">{{ t("Add") }}</button>
+  </form>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% endblock %}

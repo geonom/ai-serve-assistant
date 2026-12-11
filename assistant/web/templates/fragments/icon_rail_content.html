@@ -1,0 +1,24 @@
+{# Purely JS-driven behaviour (tabs.js), no hx-get: depending on the overlay state the click must trigger either "open
+   the dashboard" OR "close the overlay" -- a declarative hx-get would compete with the own click check for
+   precedence (the order of two listeners on the same element can't be controlled reliably). href stays as a
+   fallback (no JS, right-click new tab). Icon/title switch on the client between 🏠/"Overview" and ←/"Back to the
+   workspace". #}
+<a href="/" class="icon-project icon-home" title="{{ t("Overview") }}">🏠</a>
+<div class="icon-divider"></div>
+{% for p in request.state.sidebar_projects %}
+  {% set p_color = p | effective_color %}
+  <a href="/projects/{{ p.id }}" class="icon-project{% if p.id == active_project_id %} active{% endif %}"
+     title="{{ p.name }}" data-project-id="{{ p.id }}"
+     style="--icon-color: {{ p_color }}; --icon-text-color: {{ p_color | contrast_color }}"
+     hx-get="/projects/{{ p.id }}" hx-target="#project-sidebar-area" hx-swap="innerHTML" hx-push-url="true">
+    {{ p.name[0]|upper }}
+    <span class="badge-dot" hidden></span>
+  </a>
+{% endfor %}
+<a href="/" class="icon-project icon-new" title="{{ t("New project") }}" hx-get="/" hx-target="#overlay-content"
+   hx-swap="innerHTML">+</a>
+<div class="icon-rail-bottom">
+  <a href="/settings" class="icon-project icon-settings"
+     hx-get="/settings" hx-target="#overlay-content" hx-swap="innerHTML"
+     title="{{ t("Settings -- signed in as {name}", name=request.state.user.display_name) }}">⚙</a>
+</div>

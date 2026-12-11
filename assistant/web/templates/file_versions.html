@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Versions") }} – {{ file.name }} – {{ t("Assistant") }}{% endblock %}
+{% block content %}
+  <h1>{{ t("Versions: {name}", name=file.name) }}</h1>
+  <table class="versions">
+    <thead>
+      <tr><th>{{ t("Version") }}</th><th>{{ t("Size") }}</th><th>{{ t("Created") }}</th><th></th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for v in versions|reverse %}
+        <tr>
+          <td>v{{ v.version }}{% if v.version == file.current_version %} <span class="current">({{ t("current") }})</span>{% endif %}</td>
+          <td>{{ t("{n} bytes", n=v.size) }}</td>
+          <td>{{ v.created_at | datetime }}</td>
+          <td><a href="/files/{{ file.id }}/content/{{ v.version }}" download>{{ t("Download") }}</a></td>
+          <td>
+            {% if v.version != file.current_version %}
+              <form method="post" action="/files/{{ file.id }}/versions/{{ v.version }}/restore">
+                <button type="submit">{{ t("Restore") }}</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

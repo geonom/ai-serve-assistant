@@ -1,0 +1,21 @@
+<div class="context-list"{% if start_context != 'conversations' %} hidden{% endif %} data-context-list="conversations"
+     {% if new_tab %}data-new-tab-id="{{ new_tab.id }}" data-new-tab-type="{{ new_tab.type }}"
+     data-new-tab-title="{{ new_tab.title }}" data-new-tab-url="{{ new_tab.url }}"
+     data-new-tab-project-id="{{ new_tab.project_id }}"{% endif %}>
+  <ul class="context-entries">
+    {% for th in sidebar_conversations %}
+      <li>
+        <a href="/threads/{{ th.id }}" class="context-entry" data-tab-id="thread-{{ th.id }}"
+           data-tab-type="conversation" data-tab-title="{{ th.title }}" data-tab-project-id="{{ project.id }}">{{ th.title }}</a>
+      </li>
+    {% else %}
+      <li class="empty">{{ t("No conversations yet.") }}</li>
+    {% endfor %}
+  </ul>
+  <form class="new" method="post" action="/projects/{{ project.id }}/threads"
+        hx-post="/projects/{{ project.id }}/threads" hx-target="closest .context-list" hx-swap="outerHTML">
+    <input type="text" name="title" placeholder="{{ t("Title") }}" value="{{ t("New conversation") }}" required>
+    <button type="submit">{{ t("New conversation") }}</button>
+  </form>
+</div>
+{% if oob_badges %}{% include "fragments/context_tab_badges.html" %}{% endif %}

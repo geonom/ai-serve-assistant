@@ -1,0 +1,26 @@
+{% set extension = d.name.rsplit('.', 1)[-1]|lower if '.' in d.name else '' %}
+{% if d.mime and d.mime.startswith('image/') or extension in ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] %}
+  <img src="/files/{{ d.id }}/content" class="file-icon file-icon-image" loading="lazy" alt="">
+{% elif d.mime == 'application/pdf' or extension == 'pdf' %}
+  <img src="/files/{{ d.id }}/thumbnail" class="file-icon file-icon-pdf" loading="lazy" alt="">
+{% elif d.mime and d.mime.startswith('audio/') or extension in ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'webm'] %}
+  <span class="file-icon file-icon-glyph" title="{{ t("Audio") }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 17V5.6l10-2v11.4"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="16.5" cy="14.5" r="2.5"/></svg>
+  </span>
+{% elif d.mime == 'application/json' or extension == 'json' %}
+  <span class="file-icon file-icon-glyph" title="JSON">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4c-2 0-2 1.5-2 3.5S5 11 4 12c1 1 3 1 3 4.5S7 20 9 20"/><path d="M15 4c2 0 2 1.5 2 3.5S17 11 18 12c-1 1-3 1-3 4.5S17 20 15 20"/></svg>
+  </span>
+{% elif d.mime == 'text/csv' or extension == 'csv' %}
+  <span class="file-icon file-icon-glyph" title="CSV">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 10h16M4 15h16M10 4v16"/></svg>
+  </span>
+{% elif d.mime == 'text/html' or extension in ['html', 'htm'] %}
+  <span class="file-icon file-icon-glyph" title="HTML">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14"/></svg>
+  </span>
+{% else %}
+  <span class="file-icon file-icon-glyph" title="{{ t("Document") }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>
+  </span>
+{% endif %}

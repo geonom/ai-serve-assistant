@@ -1,0 +1,6 @@
+{% with message=user_message %}{% include "fragments/message.html" %}{% endwith %}
+<div class="message message-assistant"
+     hx-ext="sse" sse-connect="/threads/{{ thread_id }}/reply/{{ run_id }}/events"
+     sse-swap="update" sse-close="done">
+  {% include "fragments/reply_content.html" %}
+</div>

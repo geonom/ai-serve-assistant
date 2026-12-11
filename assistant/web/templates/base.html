@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="{{ current_lang() }}">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}{{ t("Assistant") }}{% endblock %}</title>
+  <meta name="htmx-config" content='{"historyCacheSize": 0}'>
+  <script src="/static/htmx.min.js"></script>
+  <script src="/static/sse.js"></script>
+  <script src="/static/mermaid.min.js"></script>
+  <link rel="stylesheet" href="/static/assistant.css">
+</head>
+<body>
+  {% set active_project_id = project.id if project is defined else (
+       thread.project_id if thread is defined else (
+         file.project_id if file is defined else none)) %}
+  <div class="app-body{% if active_project_id %} has-project-sidebar{% endif %}">
+    {% if request.state.user %}
+      {% include "fragments/icon_rail.html" %}
+    {% endif %}
+    {# Must ALWAYS exist as a stable htmx target, even in a session that has never visited a project -- otherwise the
+       first click on a project icon runs into an htmx target error. hx-history-elt makes a browser Back after a
+       project switch reload only this div instead of (htmx's default) the whole <body> -- exactly the bug this
+       rebuild fixes, which would otherwise come back through the Back button. #}
+    <div id="project-sidebar-area" hx-history-elt>
+      {% if active_project_id %}{% include "fragments/project_sidebar.html" %}{% endif %}
+    </div>
+    {# Dashboard/settings run as a full-screen overlay instead of a tab -- covers sidebar + tab area (grid-column:
+       2/-1, see assistant.css), but leaves the icon rail visible/clickable. Always in the DOM, only hidden via
+       [hidden], so that hx-target="#overlay-content" is a valid target from every page. Nothing below it
+       (tabs/SSE/audio) is touched when opening/closing. No close button of its own here -- the home icon at the top
+       of the icon rail takes that role (it becomes "←" while the overlay is open, see tabs.js). #}
+    <div id="overlay-area" class="overlay-area" hidden>
+      <div id="overlay-content"></div>
+    </div>
+    <main class="app-main">
+      <div class="tab-bar" id="tab-bar">
+        {% if initial_tab is defined and initial_tab %}
+          <div class="tab active" data-tab-id="{{ initial_tab.id }}" data-tab-type="{{ initial_tab.type }}"
+               data-tab-title="{{ initial_tab.title }}" data-tab-project-id="{{ initial_tab.project_id }}">
+            <span class="tab-title">{{ initial_tab.title }}</span>
+            <button type="button" class="tab-close" title="{{ t("Close") }}">×</button>
+          </div>
+        {% endif %}
+      </div>
+      <div class="tab-content-area" id="tab-content-area">
+        <div class="{% if initial_tab is defined and initial_tab %}tab-pane active{% else %}main-block {% block main_class %}{% endblock %}{% endif %}"
+             {% if initial_tab is defined and initial_tab %}data-tab-id="{{ initial_tab.id }}"{% endif %}>
+          {% block content %}
+            <div class="tab-empty-state">
+              <p>{{ t("No tab open. Pick a conversation or a file on the left.") }}</p>
+            </div>
+          {% endblock %}
+        </div>
+      </div>
+    </main>
+  </div>
+  {# The few texts the scripts write themselves (i18n.JS_STRINGS) -- empty on English pages, tx() then keeps the
+     English. #}
+  <script>
+    window.I18N = {{ js_i18n() | tojson }};
+    window.tx = (text) => (window.I18N && Object.prototype.hasOwnProperty.call(window.I18N, text)) ? window.I18N[text] : text;
+  </script>
+  <script src="/static/file_preview.js"></script>
+  <script src="/static/tabs.js"></script>
+  <script>
+    mermaid.initialize({ startOnLoad: false, theme: "neutral" });
+    // startOnLoad:false, because mermaid.run() has to be triggered again as soon as htmx inserts new .mermaid blocks
+    // via SSE or a form answer -- that happens on the initial page load just as afterwards.
+    mermaid.run({ querySelector: ".mermaid" });
+    document.body.addEventListener("htmx:afterSwap", () => mermaid.run({ querySelector: ".mermaid" }));
+  </script>
+</body>
+</html>

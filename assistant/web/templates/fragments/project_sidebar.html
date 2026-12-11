@@ -1,0 +1,30 @@
+{% set start_context = tab if tab in ['files', 'tasks', 'conversations'] else 'conversations' %}
+<nav class="project-sidebar">
+  <div class="project-sidebar-header">
+    <div class="project-sidebar-title-row">
+      <strong>{{ project.name }}</strong>
+      <a href="/projects/{{ project.id }}/description" class="project-sidebar-gear"
+         data-tab-id="description-{{ project.id }}" data-tab-type="description"
+         data-tab-title="{{ t("Description") }} – {{ project.name }}" data-tab-project-id="{{ project.id }}"
+         title="{{ t("Project settings") }}">⚙</a>
+    </div>
+    {% if project.description %}<p class="project-sidebar-description">{{ project.description }}</p>{% endif %}
+    <p class="project-sidebar-actions">
+      {% if is_owner %}<a href="/projects/{{ project.id }}/members">👥 {{ t("Members") }}</a> ·{% endif %}
+      <a href="/projects/{{ project.id }}/trash">🗑 {{ t("Trash") }}</a>
+    </p>
+  </div>
+
+  <div class="context-tabs">
+    <button type="button" class="context-tab-button{% if start_context == 'conversations' %} active{% endif %}"
+            data-context="conversations">{{ t("Conversations") }} <span id="badge-count-conversations" class="badge-count">{{ sidebar_conversations|length }}</span></button>
+    <button type="button" class="context-tab-button{% if start_context == 'files' %} active{% endif %}"
+            data-context="files">{{ t("Files") }} <span id="badge-count-files" class="badge-count">{{ sidebar_files|length }}</span></button>
+    <button type="button" class="context-tab-button{% if start_context == 'tasks' %} active{% endif %}"
+            data-context="tasks">{{ t("Tasks") }} <span id="badge-count-tasks" class="badge-count">{{ sidebar_tasks|length }}</span></button>
+  </div>
+
+  {% include "fragments/context_list_conversations.html" %}
+  {% include "fragments/context_list_files.html" %}
+  {% include "fragments/context_list_tasks.html" %}
+</nav>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Deletion log") }} – {{ t("Assistant") }}{% endblock %}
+{% block content %}
+  <h1>{{ t("Deletion log") }}</h1>
+  <p>{{ t("Minimal record of permanent deletions (GDPR Art. 5(2)) -- no content, only the record.") }}</p>
+
+  <ul class="list">
+    {% for e in entries %}
+      <li>
+        <strong>{{ e.kind }}</strong> {{ e.entity_id }}
+        {% if e.project_id %}({{ t("project {id}", id=e.project_id) }}){% endif %}
+        -- {{ t("deleted by {name} on {when}", name=e.deleted_by_display, when=e.deleted_at | datetime) }}
+        {% if e.reason %}<br>{{ t("Reason: {reason}", reason=e.reason) }}{% endif %}
+      </li>
+    {% else %}
+      <li>{{ t("No deletions recorded yet.") }}</li>
+    {% endfor %}
+  </ul>
+{% endblock %}

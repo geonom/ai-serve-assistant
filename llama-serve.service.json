@@ -1,0 +1,27 @@
+{
+  "id": "assistant",
+  "name": "Assistant",
+  "description": "A personal assistant: projects with your files, conversations, and jobs it works through step by step with ai-serve's tools -- also for other apps (/v1/assistant/jobs).",
+  "command": [
+    "./run.sh"
+  ],
+  "env": {
+    "PORT": "{port}"
+  },
+  "port": 8098,
+  "bind": "127.0.0.1",
+  "match": [
+    "assistant.app"
+  ],
+  "open_path": "/",
+  "category": "knowledge",
+  "icon": "archive",
+  "identity": "single",
+  "maturity": "alpha",
+  "provides": {
+    "assistant": {
+      "jobs": "/api/v1/jobs",
+      "gpu": "none"
+    }
+  }
+}

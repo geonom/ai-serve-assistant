@@ -1,0 +1,47 @@
+{% extends base_template %}
+{% block title %}{{ t("Description") }} – {{ project.name }} – {{ t("Assistant") }}{% endblock %}
+{% set initial_tab = {
+  "id": "description-" ~ project.id, "type": "description", "title": t("Description") ~ " – " ~ project.name,
+  "project_id": project.id,
+} %}
+{% block content %}
+  <h1>{{ project.name }}</h1>
+
+  <h2>{{ t("Title") }}</h2>
+  {% if is_owner %}
+    <form method="post" action="/projects/{{ project.id }}/rename"
+          hx-post="/projects/{{ project.id }}/rename" hx-target="closest .tab-pane" hx-swap="innerHTML">
+      <input type="text" name="name" value="{{ project.name }}" required>
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+  {% else %}
+    <p>{{ project.name }}</p>
+  {% endif %}
+
+  <h2>{{ t("Description") }}</h2>
+  {% if is_owner %}
+    <form method="post" action="/projects/{{ project.id }}/description"
+          hx-post="/projects/{{ project.id }}/description" hx-target="closest .tab-pane" hx-swap="innerHTML">
+      <textarea name="description" rows="6" placeholder="{{ t("What is this project about?") }}"
+      >{{ project.description or '' }}</textarea>
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+  {% else %}
+    <p>{{ project.description or t("No description yet.") }}</p>
+  {% endif %}
+
+  <h2>{{ t("Color") }}</h2>
+  {% if is_owner %}
+    <form method="post" action="/projects/{{ project.id }}/color" class="inline"
+          hx-post="/projects/{{ project.id }}/color" hx-target="closest .tab-pane" hx-swap="innerHTML">
+      <input type="color" name="color" value="{{ project | effective_color }}">
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+    <form method="post" action="/projects/{{ project.id }}/color" class="inline"
+          hx-post="/projects/{{ project.id }}/color" hx-target="closest .tab-pane" hx-swap="innerHTML">
+      <button type="submit" class="secondary" name="reset" value="1">{{ t("Use the default color") }}</button>
+    </form>
+  {% else %}
+    <span class="dashboard-project-dot" style="--icon-color: {{ project | effective_color }}"></span>
+  {% endif %}
+{% endblock %}

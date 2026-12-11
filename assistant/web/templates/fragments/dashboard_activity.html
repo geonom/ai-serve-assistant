@@ -1,0 +1,10 @@
+<section class="dashboard-module dashboard-activity">
+  <h2>{{ t("Activity") }} <span class="badge-count">{{ activities|length }}</span></h2>
+  <ul class="list">
+    {% for a in activities %}
+      <li>{{ a.text }} <span class="timestamp">({{ a.created_at | time }})</span></li>
+    {% else %}
+      <li>{{ t("No activity in your projects yet.") }}</li>
+    {% endfor %}
+  </ul>
+</section>

@@ -1,0 +1,148 @@
+{% macro step_row(e) %}
+  <li class="{% if e.is_system %}step-system {% endif %}{% if e.after_error %}step-replan{% endif %}">
+    {% if e.step.status == "done" %}✓{% elif e.step.status == "failed" %}✗{% elif e.step.status == "running" %}…{% else %}○{% endif %}
+    {% if e.after_error %}<span class="replan-mark" title="{{ t("New attempt after an error") }}">🔁</span>{% endif %}
+    {{ t(e.display_name) if e.is_system else e.display_name }}{% if e.step.reason %} — {{ e.step.reason }}{% endif %}
+    {% if e.step.status == "failed" and e.step.error %}<div class="step-error-text">{{ e.step.error }}</div>{% endif %}
+  </li>
+{% endmacro %}
+{% macro all_steps_details(display) %}
+  <details class="steps-details">
+    <summary>{{ t("Show all {n} steps", n=display|length) }}</summary>
+    <ul class="steps">
+      {% for e in display %}{{ step_row(e) }}{% endfor %}
+    </ul>
+  </details>
+{% endmacro %}
+
+<div class="job-title">📋 {{ context.goal }}</div>
+
+{% if context.job.status == "awaiting_confirmation" and context.stagnation %}
+  <div class="stagnation-note">
+    {{ t("This job is stuck: {n} identical calls in a row were refused.", n=context.stagnation.count) }}
+    {% if context.stagnation.last_error %}<div class="error">{{ context.stagnation.last_error }}</div>{% endif %}
+  </div>
+  <form hx-post="/jobs/{{ context.job.id }}/resume" hx-target="closest .job" hx-swap="outerHTML">
+    <label>
+      {{ t("Hint for the model (optional)") }}
+      <input type="text" name="hint" placeholder="{{ t("e.g. use … instead") }}">
+    </label>
+    <button type="submit">{{ t("Keep trying") }}</button>
+  </form>
+
+{% elif context.job.status == "awaiting_confirmation" %}
+  <div class="plan-note">{{ t("This job will probably need {n} tools:", n=context.planned_tools|length) }}</div>
+  <ul class="steps">
+    {% for w in context.planned_tools %}
+      <li>○ {{ w }}</li>
+    {% endfor %}
+  </ul>
+  <form hx-post="/jobs/{{ context.job.id }}/confirm" hx-target="closest .job" hx-swap="outerHTML">
+    <button type="submit">{{ t("Go ahead") }}</button>
+  </form>
+
+{% elif context.job.status == "running" %}
+  {% set running = context.steps_display | selectattr("step.status", "equalto", "running") | list %}
+  {% set finished = context.steps_display | rejectattr("step.status", "equalto", "running") | list %}
+  {% set compact = finished[-3:] %}
+  <ul class="steps steps-compact">
+    {% for e in compact %}{{ step_row(e) }}{% endfor %}
+    {% for e in running %}{{ step_row(e) }}{% endfor %}
+  </ul>
+  {% for q in context.tool_questions %}
+    <div class="tool-question">
+      <div><strong>{{ q.tool }}</strong> {{ t("wants to run -- your yes is needed:") }}</div>
+      <pre class="tool-question-arguments">{{ q.arguments_text }}</pre>
+      <form hx-post="/jobs/{{ context.job.id }}/tool-confirmations/{{ q.id }}" hx-target="closest .job" hx-swap="outerHTML">
+        <button type="submit" name="allow" value="1">{{ t("Allow once") }}</button>
+        <button type="submit" name="allow" value="0">{{ t("Decline") }}</button>
+      </form>
+    </div>
+  {% endfor %}
+  {% if context.pending_tools %}
+    <div class="steps-pending">{{ t("Still pending (roughly): {tools}", tools=context.pending_tools | join(", ")) }}</div>
+  {% endif %}
+  {% if context.steps_display | length > (compact|length + running|length) %}
+    {{ all_steps_details(context.steps_display) }}
+  {% endif %}
+
+{% elif context.job.status == "done" %}
+  <div class="result">✓ {{ t("Done") }}</div>
+  {% if context.steps_display %}{{ all_steps_details(context.steps_display) }}{% endif %}
+
+{% elif context.job.status == "failed" %}
+  <div class="error">⚠ {{ t("Failed: {error}", error=context.job.error) }}</div>
+  {% if context.steps_display %}{{ all_steps_details(context.steps_display) }}{% endif %}
+{% endif %}
+
+{# Updates run at once (no confirmation gate) -- the diff is shown AFTERWARDS, purely informational, as soon as the
+   update step is done. #}
+{% for d in context.updates %}
+  <div class="diff">
+    <div class="diff-file">{{ t("Changed: {name}", name=d.file_name) }}</div>
+    {% if d.type == "text" %}
+      <pre class="diff-content">{% for line in d.lines %}{% if line.startswith('+') %}<span class="diff-add">{{ line }}</span>
+{% elif line.startswith('-') %}<span class="diff-del">{{ line }}</span>
+{% else %}{{ line }}
+{% endif %}{% endfor %}</pre>
+    {% elif d.type == "image" %}
+      <div class="diff-images">
+        <div class="diff-image">
+          <div class="diff-image-label">{{ t("Before (v{n})", n=d.old_version) }}</div>
+          <img src="/files/{{ d.file_id }}/content/{{ d.old_version }}" alt="{{ t("Before") }}">
+        </div>
+        <div class="diff-image">
+          <div class="diff-image-label">{{ t("After (v{n})", n=d.new_version) }}</div>
+          <img src="/files/{{ d.file_id }}/content/{{ d.new_version }}" alt="{{ t("After") }}">
+        </div>
+      </div>
+    {% else %}
+      <div class="diff-binary">
+        {{ t("Updated (v{old} → v{new})", old=d.old_version, new=d.new_version) }} --
+        <a href="/files/{{ d.file_id }}/content/{{ d.old_version }}" download>{{ t("download the previous version") }}</a>
+      </div>
+    {% endif %}
+  </div>
+{% endfor %}
+
+{# Capabilities: automatic follow-up checks, purely informational -- the actual feedback to the model runs over the
+   history channel. #}
+{% for c in context.checks %}
+  <div class="check {{ 'check-ok' if c.ok else 'check-problem' }}">
+    {{ t("Check ({name}): {verdict}", name=c.name, verdict=t("OK") if c.ok else t("PROBLEM")) }} -- {{ c.message }}
+  </div>
+{% endfor %}
+
+{# Artifacts/results appear live as soon as their step is done -- not only once the whole job has finished. #}
+{% for a in context.artifacts %}
+  <div class="artifact">
+    {% if a.mermaid_code %}
+      <pre class="mermaid">{{ a.mermaid_code }}</pre>
+    {% elif a.mime == "image/png" %}
+      <a class="file-name artifact-image-link" href="/files/{{ a.file_id }}/content" title="{{ t("Open preview") }}"
+         data-file-id="{{ a.file_id }}" data-file-mime="{{ a.mime }}" data-file-name="{{ a.title }}"
+         data-project-id="{{ context.job.project_id }}">
+        <img src="/files/{{ a.file_id }}/content" alt="{{ a.title }}" class="artifact-thumb">
+      </a>
+    {% endif %}
+    <div><a href="/files/{{ a.file_id }}/content" download="{{ a.title }}">{{ t("Download {name}", name=a.title) }}</a></div>
+    {% if a.current_version and a.current_version > 1 %}
+      <form hx-post="/jobs/{{ context.job.id }}/files/{{ a.file_id }}/roll-back" hx-target="closest .job" hx-swap="outerHTML">
+        <button type="submit">{{ t("Restore the previous version") }}</button>
+      </form>
+      <a href="/files/{{ a.file_id }}/versions">{{ t("Version history") }}</a>
+    {% endif %}
+  </div>
+{% endfor %}
+{% for h in context.search_hits %}
+  <blockquote class="search-hit">
+    <div class="text">{{ h.text }}</div>
+    <div class="source">— {{ h.file_name }}, {{ t(h.location_label, **h.location_vars) }}</div>
+  </blockquote>
+{% endfor %}
+{% for a in context.answers %}
+  <div class="tool-answer">{{ a }}</div>
+{% endfor %}
+{% for d in context.other_data %}
+  <pre class="tool-data">{{ d }}</pre>
+{% endfor %}

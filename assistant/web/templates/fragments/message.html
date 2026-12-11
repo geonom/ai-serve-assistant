@@ -1,0 +1,8 @@
+<div class="message message-{{ message.role }}">
+  <div class="role">{{ t("You") if message.role == "user" else t("Assistant") }}</div>
+  <div class="text">{{ message.content }}</div>
+  <form class="inline message-trash"
+        method="post" action="/threads/{{ message.thread_id }}/messages/{{ message.id }}/trash">
+    <button type="submit" class="secondary" title="{{ t("Move to the trash") }}" aria-label="{{ t("Move to the trash") }}">🗑</button>
+  </form>
+</div>

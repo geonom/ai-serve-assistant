@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+logs/
+data/
+.ai-serve-core/
+
+# Podcast fixtures for evals/ (~33 MB each, too big for the repository) -- made again by python -m evals.fixtures
+evals/fixtures/*.wav

@@ -1,0 +1,6 @@
+{# Only for the HX branch of POST /projects/{id}/color: swaps the description tab (via project_description.html) AND
+   updates the coloured letter in the icon rail with an out-of-band swap -- otherwise the icon rail keeps showing the
+   old colour until the next full page load, although the new one has long been saved (found live, same cause as
+   the "New project" case, see reload_sidebar_projects()). #}
+{% include "project_description.html" %}
+{% include "fragments/icon_rail_oob.html" %}

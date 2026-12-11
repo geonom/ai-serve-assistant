@@ -1,0 +1,14 @@
+<section class="dashboard-module dashboard-tasks">
+  <h2>{{ t("Tasks") }} <span class="badge-count">{{ tasks|length }}</span></h2>
+  <ul class="list">
+    {% for task in tasks %}
+      <li>
+        <a href="/projects/{{ task.project_id }}" hx-get="/projects/{{ task.project_id }}" hx-target="#project-sidebar-area"
+           hx-swap="innerHTML" hx-push-url="true">{{ task.title }}</a>
+        <span class="timestamp">({{ project_names.get(task.project_id, "?") }}{% if task.due_at %}, {{ t("due {date}", date=task.due_at) }}{% endif %})</span>
+      </li>
+    {% else %}
+      <li>{{ t("No open tasks.") }}</li>
+    {% endfor %}
+  </ul>
+</section>

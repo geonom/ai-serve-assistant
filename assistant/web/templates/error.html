@@ -1,0 +1,7 @@
+{% extends base_template %}
+{% block title %}{{ heading }} – {{ t("Assistant") }}{% endblock %}
+{% block content %}
+  <h1>{{ heading }}</h1>
+  <p>{{ detail }}</p>
+  <p><a href="/">&larr; {{ t("Back to the overview") }}</a></p>
+{% endblock %}

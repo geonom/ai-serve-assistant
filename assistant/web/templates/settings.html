@@ -1,0 +1,60 @@
+{% extends base_template %}
+{% block title %}{{ t("Assistant") }} – {{ t("Settings") }}{% endblock %}
+{% block content %}
+  {# A wrapper of its own (not only the content block itself), because the same template lands in two structurally
+     different contexts: as a full page in .main-block (base.html), or as an overlay fragment directly as a child of
+     #overlay-content (tab_empty.html has NO wrapper of its own). A fixed hx-target="closest .settings-content" +
+     hx-swap="outerHTML" hits the right container in both cases -- the same pattern as
+     context_list_conversations.html/hx-target="closest .context-list". #}
+  <div class="settings-content">
+    <h1>{{ t("Settings") }}</h1>
+
+    {% if user and not user.is_admin %}
+      <h2>{{ t("Your display name") }}</h2>
+      <form method="post" action="/settings/display-name"
+            hx-post="/settings/display-name" hx-target="closest .settings-content" hx-swap="outerHTML">
+        <label>
+          {{ t("How other members see you (e.g. in the activity feed)") }}
+          <input type="text" name="display_name" value="{{ user.display_name }}" required>
+        </label>
+        <button type="submit">{{ t("Save") }}</button>
+      </form>
+    {% endif %}
+
+    {# Per browser (a cookie), not per account -- without a choice the browser's language decides. Switching reloads
+       the whole page (HX-Refresh), so the icon rail and sidebar change language too. #}
+    <h2>{{ t("Language") }}</h2>
+    {% set chosen_lang = request.cookies.get("lang") %}
+    <form method="post" action="/settings/language" class="inline" hx-post="/settings/language">
+      <select name="lang" aria-label="{{ t("Language") }}">
+        <option value="" {% if chosen_lang not in ["en", "de"] %}selected{% endif %}>{{ t("Like the browser") }}</option>
+        <option value="en" lang="en" {% if chosen_lang == "en" %}selected{% endif %}>English</option>
+        <option value="de" lang="de" {% if chosen_lang == "de" %}selected{% endif %}>Deutsch</option>
+      </select>
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+
+    <h2>{{ t("Settings for everyone") }}</h2>
+    <form method="post" action="/settings"
+          hx-post="/settings" hx-target="closest .settings-content" hx-swap="outerHTML">
+      <label>
+        {{ t("Max. steps per job (safety net)") }}
+        <input type="number" name="max_steps" value="{{ settings.max_steps }}" min="0" max="500" required>
+      </label>
+      <label>
+        {{ t("Number of promised tools from which the plan is checked before the start") }}
+        <input type="number" name="plan_threshold" value="{{ settings.plan_threshold }}" min="0" max="500" required>
+      </label>
+      <label>
+        {{ t("Consecutive duplicate refusals after which the job pauses to recover from stagnation") }}
+        <input type="number" name="repeat_threshold" value="{{ settings.repeat_threshold }}" min="0" max="500" required>
+      </label>
+      <label>
+        {{ t("General system prompt (additional text, applies to every chat without its own override)") }}
+        <textarea name="system_prompt" rows="4">{{ settings.system_prompt }}</textarea>
+      </label>
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  </div>
+{% endblock %}

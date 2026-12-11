@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Trash") }} – {{ project.name }} – {{ t("Assistant") }}{% endblock %}
+{% block content %}
+  <h1>{{ t("Trash") }} – {{ project.name }}</h1>
+  <p><a href="/projects/{{ project.id }}">&larr; {{ t("Back to the project") }}</a></p>
+
+  <h2>{{ t("Conversations") }}</h2>
+  <ul class="list">
+    {% for th in threads %}
+      <li>
+        {{ th.title }}
+        <form class="inline" method="post" action="/threads/{{ th.id }}/restore">
+          <button type="submit" class="secondary">{{ t("Restore") }}</button>
+        </form>
+        {% if is_owner %}
+          <form class="inline" method="post" action="/threads/{{ th.id }}/delete">
+            <button type="submit" class="danger">{{ t("Delete permanently") }}</button>
+          </form>
+        {% endif %}
+      </li>
+    {% else %}
+      <li>{{ t("The trash is empty.") }}</li>
+    {% endfor %}
+  </ul>
+
+  <h2>{{ t("Files") }}</h2>
+  <ul class="list">
+    {% for f in files %}
+      <li>
+        {{ f.name }}
+        <form class="inline" method="post"
+              action="/projects/{{ project.id }}/files/{{ f.id }}/restore">
+          <button type="submit" class="secondary">{{ t("Restore") }}</button>
+        </form>
+        {% if is_owner %}
+          <form class="inline" method="post" action="/projects/{{ project.id }}/files/{{ f.id }}/delete">
+            <button type="submit" class="danger">{{ t("Delete permanently") }}</button>
+          </form>
+        {% endif %}
+      </li>
+    {% else %}
+      <li>{{ t("The trash is empty.") }}</li>
+    {% endfor %}
+  </ul>
+
+  {% if is_owner and project.archived_at %}
+    <h2>{{ t("Project") }}</h2>
+    <p>
+      {{ t("This project itself is in the trash.") }}
+      <form class="inline" method="post" action="/projects/{{ project.id }}/restore">
+        <button type="submit" class="secondary">{{ t("Restore project") }}</button>
+      </form>
+      <form class="inline" method="post" action="/projects/{{ project.id }}/delete">
+        <button type="submit" class="danger">{{ t("Delete project permanently") }}</button>
+      </form>
+    </p>
+  {% endif %}
+{% endblock %}

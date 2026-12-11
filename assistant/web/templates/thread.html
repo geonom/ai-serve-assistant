@@ -1,0 +1,49 @@
+{% extends base_template %}
+{% block title %}{{ thread.title }} – {{ t("Assistant") }}{% endblock %}
+{% set initial_tab = {
+  "id": "thread-" ~ thread.id, "type": "conversation", "title": thread.title, "project_id": thread.project_id,
+} %}
+{% block content %}
+  <h1>{{ thread.title }}</h1>
+  <p>
+    <form class="inline" method="post" action="/threads/{{ thread.id }}/rename">
+      <input type="text" name="title" value="{{ thread.title }}" class="title-input" required>
+      <button type="submit" class="secondary">{{ t("Rename") }}</button>
+    </form>
+    <form class="inline" method="post" action="/threads/{{ thread.id }}/trash">
+      <button type="submit" class="secondary">🗑 {{ t("Move chat to the trash") }}</button>
+    </form>
+  </p>
+
+  <div class="messages">
+    {% for e in events %}
+      {% if e.kind == "message" %}
+        {% with message=e.data %}{% include "fragments/message.html" %}{% endwith %}
+      {% else %}
+        {% with context=e.context %}
+          {% include "fragments/job_card.html" %}
+        {% endwith %}
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <form class="new" hx-post="/threads/{{ thread.id }}/messages"
+        hx-target="previous" hx-swap="beforeend"
+        hx-on::htmx:after-request="this.reset()">
+    <textarea name="content" rows="2" placeholder="{{ t("Just write ...") }}" required></textarea>
+    <button type="submit">{{ t("Send") }}</button>
+  </form>
+
+  <details class="system-prompt-details">
+    <summary>{{ t("System prompt for this chat") }}</summary>
+    <form method="post" action="/threads/{{ thread.id }}/system_prompt">
+      <label>
+        {{ t("Applies only to this chat and fully replaces the general system prompt there (save an empty field to remove this chat's own override -- then the general system prompt applies here again)") }}
+        <textarea name="system_prompt" rows="4"
+                  placeholder="{{ general_system_prompt or t('(no general system prompt set)') }}"
+        >{{ thread.system_prompt or '' }}</textarea>
+      </label>
+      <button type="submit">{{ t("Save") }}</button>
+    </form>
+  </details>
+{% endblock %}

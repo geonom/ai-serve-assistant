@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Welcome to the Assistant") }}{% endblock %}
+{% block content %}
+  <h1>{{ t("Welcome to the Assistant, {name}", name=user.display_name) }}</h1>
+  <p>
+    {{ t("The Assistant is a local AI workspace: you can chat with it, give it files and hand it jobs -- everything runs on this machine, nothing goes to an external AI provider.") }}
+  </p>
+
+  {% if personal_project %}
+    <p>
+      {{ t("On your first visit the Assistant created a personal project for you automatically:") }}
+      <a href="/projects/{{ personal_project.id }}">{{ personal_project.name }}</a>.
+      {{ t("It belongs only to you -- nobody else sees it until you add someone yourself.") }}
+    </p>
+  {% endif %}
+
+  <p>
+    {{ t("Shared projects appear here as soon as someone adds you -- the owning person can pick you in the project's member management once you have opened the Assistant (as you just did).") }}
+  </p>
+
+  <form method="post" action="/onboarding/done">
+    <button type="submit">{{ t("Got it, on to the overview") }}</button>
+  </form>
+{% endblock %}

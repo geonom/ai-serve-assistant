@@ -1,0 +1,30 @@
+<div class="context-list"{% if start_context != 'files' %} hidden{% endif %} data-context-list="files">
+  <ul class="context-entries">
+    {% for d in sidebar_files %}
+      <li>
+        {% include "fragments/file_icon.html" %}
+        <a href="/files/{{ d.id }}/content" class="file-name context-entry"
+           data-file-id="{{ d.id }}" data-file-mime="{{ d.mime or '' }}" data-file-name="{{ d.name }}"
+           data-project-id="{{ project.id }}" draggable="true">{{ d.name }}</a>
+        {% if d.indexed_at %}<span class="indexed">({{ t("indexed") }})</span>{% endif %}
+        {% if d.current_version and d.current_version > 1 %}
+          <a href="/files/{{ d.id }}/versions" class="version-badge">v{{ d.current_version }}</a>
+        {% endif %}
+        <form class="inline" method="post" action="/projects/{{ project.id }}/files/{{ d.id }}/trash"
+              hx-post="/projects/{{ project.id }}/files/{{ d.id }}/trash"
+              hx-target="closest .context-list" hx-swap="outerHTML">
+          <button type="submit" class="secondary icon-button" title="{{ t("Move to the trash") }}" aria-label="{{ t("Move to the trash") }}">🗑</button>
+        </form>
+      </li>
+    {% else %}
+      <li class="empty">{{ t("No files yet.") }}</li>
+    {% endfor %}
+  </ul>
+  <form class="new" method="post" action="/projects/{{ project.id }}/files" enctype="multipart/form-data"
+        hx-post="/projects/{{ project.id }}/files" hx-target="closest .context-list" hx-swap="outerHTML"
+        hx-encoding="multipart/form-data">
+    <input type="file" name="file" required>
+    <button type="submit">{{ t("Upload") }}</button>
+  </form>
+</div>
+{% if oob_badges %}{% include "fragments/context_tab_badges.html" %}{% endif %}
