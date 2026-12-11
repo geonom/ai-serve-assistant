@@ -38,6 +38,7 @@ from assistant import threads as threads_module
 from assistant.llm import LLM, Intent
 from assistant.media_client import MediaClient
 from assistant.storage import Storage
+from assistant.tools.audio import guess_language
 from assistant.tools import registry
 
 QUESTION_TOOL = "question.ask"
@@ -55,6 +56,15 @@ MAX_DATA_LENGTH_IN_HISTORY = 2000
 # the wall at max_steps. All three kinds are simply steps with
 # status="failed" and count together as ONE stagnation series, not separately
 # per tool name.
+
+
+def _unsourced_note(figures: list[str], goal: object) -> str:
+    """The line under an answer whose figures no tool gave, after the one extra round -- in the goal's language
+    (German or English, as for speech)."""
+    listed = ", ".join(figures)
+    if guess_language(goal if isinstance(goal, str) else json.dumps(goal, ensure_ascii=False)) == "de":
+        return f"(Hinweis: Diese Zahlen stehen in keiner gelesenen Quelle: {listed}.)"
+    return f"(Note: these figures come from no source that was read: {listed}.)"
 
 
 def _consecutive_refusals(steps: list[jobs_module.JobStep]) -> int:
@@ -194,10 +204,7 @@ class JobRunner:
 
     @staticmethod
     def _ungrounded_figures(text, goal, thread_context, steps) -> list[str]:
-        """Figures in a final answer that no tool returned and the goal/conversation doesn't name -- empty once the
-        job was already asked about them (one extra round at most)."""
-        if any(s.tool == "system.answer_check" for s in steps):
-            return []
+        """Figures in a final answer that no tool returned and the goal/conversation doesn't name."""
         sources = [goal, thread_context or ""] + [s.result_json or "" for s in steps if s.status == "done"]
         return grounding.ungrounded_figures(text, sources)
 
@@ -524,7 +531,10 @@ class JobRunner:
                     text = intent.summary or intent.reason or "Done."
                     if intent.kind == "done":
                         figures = self._ungrounded_figures(text, goal, thread_context, steps)
-                        if figures:
+                        if figures and any(s.tool == "system.answer_check" for s in steps):
+                            # asked once already: the answer stands, but says which figures no source gave
+                            text = text.rstrip() + "\n\n" + _unsourced_note(figures, goal)
+                        elif figures:
                             # Found live 2026-12-11: an answer naming its source carried a year and a height that
                             # no tool had returned. Asked once more; the second answer stands (assistant/grounding.py).
                             step = jobs_module.create_step(

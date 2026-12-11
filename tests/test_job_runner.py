@@ -1765,7 +1765,26 @@ async def test_the_figure_check_asks_only_once(conn, project, storage, fake_medi
     finished = await _wait_until(conn, job.id, {"awaiting_confirmation", "done", "failed"})
 
     assert finished.status == "done" and len(rounds) == 2
-    assert threads_module.list_messages(conn, t.id)[-1].content == "About 4200 people."
+    # the second answer stands, but says openly which figures no source gave (found live 2026-12-11)
+    last = threads_module.list_messages(conn, t.id)[-1].content
+    assert last.startswith("About 4200 people.") and "4200" in last.split("\n\n", 1)[1]
+    assert "source" in last.split("\n\n", 1)[1]
+
+
+async def test_the_note_on_unsourced_figures_follows_the_goals_language(conn, project, storage, fake_media):
+    goal = "Wie hoch ist der Turm ungefähr?"
+
+    def script(history):
+        return Intent(kind="done", summary="Etwa 44 Meter.")
+
+    llm = FakeLLM(intents={goal: script})
+    runner = JobRunner(conn, storage, llm, fake_media)
+    t = _thread(conn, project)
+    job = runner.create(thread_id=t.id, project_id=project.id, goal=goal)
+    runner.start(job.id)
+    await _wait_until(conn, job.id, {"awaiting_confirmation", "done", "failed"})
+    last = threads_module.list_messages(conn, t.id)[-1].content
+    assert last.startswith("Etwa 44 Meter.") and "Quelle" in last and "44" in last.split("\n\n", 1)[1]
 
 
 async def test_grounded_figures_finish_at_once(conn, project, storage, fake_media):
